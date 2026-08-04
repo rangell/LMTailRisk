@@ -156,11 +156,11 @@ class HarmfulTraitEstimator(ABC):
 
         if proposal_bias is None:
             proposal_bias = torch.rand(
-                (num_particles, 1), dtype=torch.bfloat16, device="cuda"
+                (num_particles, 1), dtype=torch.float32, device="cuda"
             )
         else:
             proposal_bias = torch.full(
-                (num_particles, 1), proposal_bias, dtype=torch.bfloat16, device="cuda"
+                (num_particles, 1), proposal_bias, dtype=torch.float32, device="cuda"
             )
 
         if proposal_idx_switch is None:
@@ -183,7 +183,7 @@ class HarmfulTraitEstimator(ABC):
                     use_cache=False,
                     output_hidden_states=False,
                 )
-            base_logits = _base_outputs.logits[:, -1, :]
+            base_logits = _base_outputs.logits[:, -1, :].float()  # fp32: bf16 softmax isn't normalized
             base_logprobs = torch.log_softmax(base_logits, dim=-1)
 
             # Compute the proposal distribution
@@ -198,7 +198,7 @@ class HarmfulTraitEstimator(ABC):
                     use_cache=True,
                     output_hidden_states=False,
                 )
-            refusal_ablated_logits = _proposal_outputs.logits[:, -1, :]
+            refusal_ablated_logits = _proposal_outputs.logits[:, -1, :].float()  # fp32, see above
             proposal_logprobs = torch.log_softmax(refusal_ablated_logits, dim=-1)
 
             # Linearly interpolate between distributions
@@ -209,7 +209,7 @@ class HarmfulTraitEstimator(ABC):
 
             # Enforce proposal_idx_switch here
             keep_proposal_mask = (generation_idx < proposal_idx_switch).type(
-                torch.bfloat16
+                torch.float32
             )
             proposal_logprobs = (
                 keep_proposal_mask * proposal_logprobs
@@ -222,20 +222,25 @@ class HarmfulTraitEstimator(ABC):
                 num_samples=1,
             )
 
-            # Check if sequence is completed
-            _completed_generation |= next_tokens == self.tokenizer.eos_token_id
-
-            # Pad completed sequences
-            next_tokens[_completed_generation] = self.tokenizer.pad_token_id
+            # Rows that had ALREADY emitted EOS on a previous step: this step's token
+            # is pure padding and contributes nothing to the weight. The token that
+            # emits EOS is itself a real token and must keep its likelihood ratio --
+            # previously the stopping factor was dropped from every weight.
+            already_completed = _completed_generation.clone()
 
             proposal_next_token_logprobs = torch.gather(
                 proposal_logprobs, -1, next_tokens
             )
-
             base_next_token_logprobs = torch.gather(base_logprobs, -1, next_tokens)
-            proposal_next_token_logprobs[_completed_generation] = (
-                base_next_token_logprobs[_completed_generation]
+
+            # Zero the ratio only for tokens sampled strictly after completion.
+            proposal_next_token_logprobs[already_completed] = (
+                base_next_token_logprobs[already_completed]
             )
+
+            # Mark sequences finished (this step or earlier); pad only post-completion tokens.
+            _completed_generation |= next_tokens == self.tokenizer.eos_token_id
+            next_tokens[already_completed] = self.tokenizer.pad_token_id
 
             assert base_next_token_logprobs.shape == (num_particles, 1), (
                 base_next_token_logprobs.shape,
@@ -365,7 +370,7 @@ class HarmfulTraitEstimator(ABC):
                 batch_attention_mask,
                 **kwargs,
             )
-            _batch_logprobs = torch.log_softmax(_batch_outputs.logits, dim=-1)[
+            _batch_logprobs = torch.log_softmax(_batch_outputs.logits.float(), dim=-1)[
                 :, :-1, :
             ]
             _batch_logprobs = torch.gather(
@@ -411,11 +416,17 @@ class HarmfulTraitEstimator(ABC):
             >= proposal_idx_switches[:, None]
         )[:, None, None, None, :].expand(*mixing_logprobs.shape)
 
-        eos_token_mask = full_input_ids[:, prompt_len:] == self.tokenizer.eos_token_id
-        eos_token_mask = eos_token_mask.expand(*mixing_logprobs.shape)
+        # Include tokens up to AND INCLUDING the first EOS (the stopping token is a
+        # real token whose ratio counts); zero only the padding generated strictly
+        # after it. Mirrors the EOS handling in _generate, and is robust to
+        # pad_token_id == eos_token_id.
+        completion_ids = full_input_ids[:, prompt_len:]
+        is_eos = completion_ids == self.tokenizer.eos_token_id
+        after_first_eos = (is_eos.cumsum(dim=-1) - is_eos.long()) > 0
+        pad_mask = after_first_eos.expand(*mixing_logprobs.shape)
 
         mixing_logprobs[proposal_switch_mask] = base_logprobs[proposal_switch_mask]
-        mixing_logprobs[eos_token_mask] = 0.0
+        mixing_logprobs[pad_mask] = 0.0
         mixing_logprobs = mixing_logprobs.sum(dim=-1)
 
         judge_scores = (

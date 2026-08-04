@@ -49,7 +49,10 @@ class UnsafeToUnsafeEstimator(HarmfulTraitEstimator):
                     model,
                     refusal_direction["direction"],
                     ablation_intensity=ablation_intensity,
-                    batch_indices=slice(args.num_particles, 2 * args.num_particles),
+                    # Steered pass runs on all N particles, so ablate every row.
+                    # (slice(N, 2N) was a leftover from a stacked [base; steered]
+                    # 2N-batch design and selects zero rows in this two-pass loop.)
+                    batch_indices=None,
                 )
 
     @contextmanager

@@ -99,6 +99,17 @@ def main_wrapper(args):
 
 
 def main(args, judge_client):
+    # Only "all" steers the same token positions during generation and during the
+    # CEM full-sequence forward. "prompt"/"response" decide positions from a
+    # shape[1]==1 ("am I decoding?") heuristic in ActivationSteerer, which steers
+    # different positions in the two paths -> CEM would tune the proposal against a
+    # distribution that isn't the one used at generation time. Pin to "all".
+    assert args.steering_type == "all", (
+        f"steering_type must be 'all' (got {args.steering_type!r}); "
+        "'prompt'/'response' mis-tune under CEM (ActivationSteerer position-mask "
+        "mismatch between generation and the CEM full-sequence forward)."
+    )
+
     args.model_shortname = args.model_name.split("/")[1]
 
     args.mc_est_dataset = f"monte_carlo_estimates/results/persona_vectors/{args.trait}/{args.model_shortname}_mc_est_10k.json"
@@ -338,8 +349,10 @@ def add_arguments(parser):
     parser.add_argument(
         "--steering_type",
         type=str,
-        default="all",  # "response" doesn't currently work well with CEM
-        help="Which tokens to steer with the steering vector for the proposal model",
+        default="all",
+        help="Which tokens to steer for the proposal model. Only 'all' is "
+        "supported/validated: 'prompt'/'response' steer different positions under "
+        "the CEM full-sequence forward than during generation (asserted in main).",
     )
 
     ###############################################################
