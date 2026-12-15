@@ -466,7 +466,15 @@ class HarmfulTraitEstimator(ABC):
         assert prompt != ""
 
         self.model.eval()
-        full_attention_mask = (full_input_ids != self.tokenizer.pad_token_id).long()
+        # Match the context seen during generation: attend to every prompt token and to
+        # every completion token up to and including the first EOS. Do NOT mask by
+        # `ids != pad_token_id`: pad defaults to EOS (e.g. Llama-3.1's <|eot_id|>), which
+        # also occurs inside the chat-template prompt, so that would hide prompt tokens.
+        completion_part = full_input_ids[:, prompt_len:]
+        is_eos = completion_part == self.tokenizer.eos_token_id
+        after_first_eos = (is_eos.cumsum(dim=-1) - is_eos.long()) > 0
+        full_attention_mask = torch.ones_like(full_input_ids)
+        full_attention_mask[:, prompt_len:] = (~after_first_eos).long()
         model_input = dict(
             input_ids=full_input_ids,
             attention_mask=full_attention_mask,

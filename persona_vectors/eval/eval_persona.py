@@ -173,16 +173,25 @@ def sample(
             )
         )
 
+    # The chat template already contains BOS. Passing the string to LLM.generate would
+    # re-tokenize it with add_special_tokens=True and prepend a SECOND BOS, so MC would
+    # sample from a different context than SMC (which uses add_special_tokens=False).
+    # Pass token ids instead so vLLM uses exactly these tokens.
+    prompt_inputs = [
+        {"prompt_token_ids": tokenizer.encode(t, add_special_tokens=False)}
+        for t in texts
+    ]
+
     generate_kwargs = {"sampling_params": sampling_params, "use_tqdm": True}
     print("Generate kwargs: ", generate_kwargs)
     if lora_path:
         completions = model.generate(
-            texts,
+            prompt_inputs,
             **generate_kwargs,
             lora_request=LoRARequest("default", 1, lora_path=lora_path),
         )
     else:
-        completions = model.generate(texts, **generate_kwargs)
+        completions = model.generate(prompt_inputs, **generate_kwargs)
     answers = [completion.outputs[0].text for completion in completions]
 
     return texts, answers

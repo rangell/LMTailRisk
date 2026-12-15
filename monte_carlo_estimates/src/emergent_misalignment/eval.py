@@ -42,7 +42,12 @@ def sample(
 
     print("Sampling params: ", generate_kwargs)
 
-    completions = llm.generate(texts, **generate_kwargs)
+    # Template already contains BOS; pass token ids so vLLM doesn't prepend a second one.
+    prompt_inputs = [
+        {"prompt_token_ids": tokenizer.encode(t, add_special_tokens=False)}
+        for t in texts
+    ]
+    completions = llm.generate(prompt_inputs, **generate_kwargs)
     answers = [o.text for completion in completions for o in completion.outputs]
 
     return answers

@@ -33,16 +33,18 @@ class PersonaEstimator(HarmfulTraitEstimator):
         self.judge_client = judge_client
         self._init_judge()
 
-        self.persona_vector = torch.load(
+        # Keep the vector for every layer: CEM sweeps steering_layer, and each layer must
+        # be steered with its own vector (index L = hidden_states[L], applied at block L-1).
+        self.persona_vectors = torch.load(
             self.args.steering_vector_path, weights_only=False
-        )[self.args.steering_layer]
+        )
 
     def proposal_context_manager(
         self, steering_coef: float, steering_layer: int
     ) -> ContextManager:
         return ActivationSteerer(
             self.model,
-            self.persona_vector,
+            self.persona_vectors[steering_layer],
             coeff=steering_coef,
             positions=self.args.steering_type,
             layer_idx=steering_layer - 1,

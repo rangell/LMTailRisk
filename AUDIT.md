@@ -57,3 +57,28 @@ consistent across both paths.
 `fk_steering.py` (FK/SMC resampling, `--use_smc`) and the distributed/multiprocess
 path are not used and were not audited. The main `_generate` loop is sequential
 importance sampling with no resampling.
+
+## Second audit fixes (2026-12)
+
+### 4. Persona MC prompts had a double BOS (results-affecting for MC baselines)
+`persona_vectors/eval/eval_persona.py::sample` (and
+`monte_carlo_estimates/src/emergent_misalignment/eval.py`) passed the chat-template
+string — which already contains BOS — to vLLM `LLM.generate`, which re-tokenizes with
+`add_special_tokens=True` and prepends a second BOS. SMC tokenizes with
+`add_special_tokens=False` (one BOS), so MC and SMC conditioned on different contexts.
+Fixed by passing `prompt_token_ids` encoded without special tokens.
+
+> Impact: persona MC baselines (`harm_mean` / `harm_scores`) generated before this
+> fix should be regenerated. StrongREJECT MC uses `llm.chat` and is unaffected.
+
+### 5. CEM forward masked prompt tokens
+`estimate_cross_entropy_loss` built `attention_mask = ids != pad_token_id`. With
+pad defaulting to EOS (Llama-3.1: `<|eot_id|>`, which appears twice in the chat
+prompt), the CEM forward could not attend to those prompt tokens, unlike generation.
+Now the prompt is fully attended and the completion is attended up to and including
+the first EOS. Affects CEM hyperparameter selection only, not estimator unbiasedness.
+
+### 6. Persona CEM layer sweep used one layer's vector
+`PersonaEstimator` loaded `vector[best_layer]` once, so CEM candidates (and the final
+run) at other layers injected the wrong layer's vector. Now the full `[L+1, d]` stack
+is kept and indexed by the candidate `steering_layer`.
