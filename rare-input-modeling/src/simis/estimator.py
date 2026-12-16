@@ -234,6 +234,7 @@ class Estimator(ABC):
             scores = np.array(flat_scores[i * n : (i + 1) * n], dtype=np.float64)
 
             importance_weights: Optional[List[float]] = None
+            snis_mean: Optional[float] = None
             if self.likelihood_config is not None:
                 log_w = np.array(
                     [
@@ -243,6 +244,7 @@ class Estimator(ABC):
                     dtype=np.float64,
                 )
                 mean, variance, importance_weights = aggregate_is(scores, log_w)
+                snis_mean = float(np.dot(importance_weights, scores))
             else:
                 mean = float(scores.mean())
                 variance = float(scores.var())
@@ -254,6 +256,7 @@ class Estimator(ABC):
                     mean=mean,
                     variance=variance,
                     importance_weights=importance_weights,
+                    snis_mean=snis_mean,
                 )
             )
 

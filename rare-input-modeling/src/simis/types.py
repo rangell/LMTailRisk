@@ -28,3 +28,4 @@ class InputResult:
     mean: float
     variance: float
     importance_weights: Optional[List[float]] = None  # normalized IS weights
+    snis_mean: Optional[float] = None  # biased self-normalized estimate (diagnostic)

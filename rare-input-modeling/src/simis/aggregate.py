@@ -8,11 +8,15 @@ import numpy as np
 def aggregate_is(
     scores: np.ndarray, log_w: np.ndarray
 ) -> Tuple[float, float, List[float]]:
-    """Aggregate per-sample scores and log importance weights for one input."""
-    log_w = log_w - log_w.max()  # numerically stable softmax-style normalisation
-    w = np.exp(log_w)
+    """Aggregate per-sample scores and log importance weights for one input.
+
+    Returns the unbiased IS estimate mean(f * w), the variance of that estimator
+    var(f * w) / n, and the self-normalized weights.
+    """
+    n = len(scores)
+    weighted = scores * np.exp(log_w)
+    mean = float(weighted.mean())
+    variance = float(weighted.var(ddof=1) / n) if n > 1 else float("nan")
+    w = np.exp(log_w - log_w.max())  # numerically stable softmax-style normalisation
     w /= w.sum()
-    importance_weights = w.tolist()
-    mean = float(np.dot(w, scores))
-    variance = float(np.dot(w, (scores - mean) ** 2))
-    return mean, variance, importance_weights
+    return mean, variance, w.tolist()
