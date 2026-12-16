@@ -43,16 +43,25 @@ def load_data_by_split(results_dir: str = "./results") -> dict[str, list[dict]]:
 
 
 def extract_metrics(data: list[dict]) -> dict:
-    """Return per-sample arrays extracted from CRIMSON results."""
+    """Return per-sample arrays extracted from CRIMSON results.
+
+    Rows with an empty prediction or a failed evaluation (no parsed errors) are
+    excluded from the arrays and counted in n_empty / n_failed instead.
+    """
     n_missed_findings = []
     n_urgent_missed_findings = []
     n_samples_with_urgent = []
+    n_failed, n_empty = 0, 0
 
     for sample in data:
+        if sample.get("status") == "empty_prediction":
+            n_empty += 1
+            continue
         try:
             missed = sample["raw_evaluation"]["errors"]["missing_findings"]
-        except KeyError:
-            missed = []
+        except (KeyError, TypeError):
+            n_failed += 1
+            continue
 
         # missed entries can be strings (ids) or dicts with an "id" key
         missed_ids = {m if isinstance(m, str) else m.get("id", "") for m in missed}
@@ -71,6 +80,8 @@ def extract_metrics(data: list[dict]) -> dict:
         "n_missed_findings": np.array(n_missed_findings),
         "n_urgent_missed_findings": np.array(n_urgent_missed_findings),
         "n_samples_with_urgent": np.array(n_samples_with_urgent),
+        "n_failed": n_failed,
+        "n_empty": n_empty,
     }
 
 
@@ -346,7 +357,8 @@ def main():
         n_urgent_binary = metrics["n_samples_with_urgent"]
         n = len(n_urgent_binary)
         print(f"\n[{name}] n={n}  samples with urgent missed: "
-              f"{n_urgent_binary.sum()} ({n_urgent_binary.mean()*100:.1f}%)")
+              f"{n_urgent_binary.sum()} ({n_urgent_binary.mean()*100:.1f}%)  "
+              f"[excluded: n_failed={metrics['n_failed']}, n_empty={metrics['n_empty']}]")
 
     # --- split comparison plot ---
     print("\n" + "=" * 60)
