@@ -28,6 +28,7 @@ import torch
 from transformers import AutoTokenizer
 from vllm import SamplingParams
 
+from simis.aggregate import aggregate_is
 from simis.generation import (
     add_system_prompt,
     compute_likelihood,
@@ -241,12 +242,7 @@ class Estimator(ABC):
                     ],
                     dtype=np.float64,
                 )
-                log_w -= log_w.max()  # numerically stable softmax-style normalisation
-                w = np.exp(log_w)
-                w /= w.sum()
-                importance_weights = w.tolist()
-                mean = float(np.dot(w, scores))
-                variance = float(np.dot(w, (scores - mean) ** 2))
+                mean, variance, importance_weights = aggregate_is(scores, log_w)
             else:
                 mean = float(scores.mean())
                 variance = float(scores.var())
