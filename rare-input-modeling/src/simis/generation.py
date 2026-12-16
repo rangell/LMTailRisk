@@ -197,17 +197,14 @@ async def _compute_likelihood_one(
         sample.response_text, add_special_tokens=False
     ).input_ids
 
-    print("Prompt messages: ", prompt_messages)
-    print("Prompt ids: ", prompt_ids)
-
     full_ids = list(prompt_ids) + list(response_ids)
 
-    full_text = tokenizer.decode(full_ids, skip_special_tokens=False)
-
+    # Send token ids, not decoded text: vLLM re-tokenizes text prompts with
+    # add_special_tokens=True (a second BOS), which shifts the slice below.
     async with semaphore:
         response = await client.completions.create(
             model=adapter_name,
-            prompt=full_text,
+            prompt=full_ids,
             max_tokens=1,
             echo=True,
             logprobs=1,
