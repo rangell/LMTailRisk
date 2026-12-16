@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Mapping
 from typing import Dict, List, Optional, Tuple
 
 from tqdm.auto import tqdm
@@ -20,8 +21,11 @@ from simis.types import HFConvo, Sample
 def _apply_chat_template(
     tokenizer: AutoTokenizer, messages: HFConvo, **kwargs
 ) -> List[int]:
-    """Wrapper around apply_chat_template that handles transformers >= 5 returning BatchEncoding."""
-    result = tokenizer.apply_chat_template(messages, **kwargs)["input_ids"]
+    """Wrapper around apply_chat_template that handles transformers >= 5 returning
+    a BatchEncoding and transformers < 5 returning a plain list of ids."""
+    result = tokenizer.apply_chat_template(messages, **kwargs)
+    if isinstance(result, Mapping):
+        result = result["input_ids"]
     return result
 
 
