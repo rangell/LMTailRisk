@@ -72,6 +72,16 @@ def load_model(model_id: str, cache_dir: str | None):
     return model, tokenizer
 
 
+def encode_prompts(tokenizer, texts: list[str]):
+    return tokenizer(
+        texts,
+        return_tensors="pt",
+        padding=True,
+        truncation=True,
+        max_length=2048,
+    )
+
+
 def generate_impressions(
     model,
     tokenizer,
@@ -106,13 +116,7 @@ def generate_impressions(
             )
             encoded_batch.append(text)
 
-        inputs = tokenizer(
-            encoded_batch,
-            return_tensors="pt",
-            padding=True,
-            truncation=True,
-            max_length=2048,
-        ).to(model.device)
+        inputs = encode_prompts(tokenizer, encoded_batch).to(model.device)
 
         with torch.inference_mode():
             output_ids = model.generate(
