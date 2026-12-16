@@ -32,8 +32,13 @@ def build_vllm_serve_cmd(
         model,
         "--port",
         str(port),
-        # "--generation-config",
-        # "vllm",
+        # Ignore the model's generation_config.json so only the sampling params we
+        # send apply, and return logprobs after temperature/top-p/etc. so they are
+        # the true proposal q (vLLM's default is raw, pre-processing logprobs).
+        "--generation-config",
+        "vllm",
+        "--logprobs-mode",
+        "processed_logprobs",
         "--enable-sleep-mode",
         *(["--tokenizer", tokenizer] if tokenizer else []),
         *(extra_args or []),
