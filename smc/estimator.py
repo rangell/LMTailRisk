@@ -12,6 +12,23 @@ from transformers import StaticCache
 from smc.utils import custom_print
 
 
+def mix_proposal_logprobs(
+    base_logprobs, proposal_logprobs, proposal_bias, keep_proposal_mask
+):
+    """Log of the mixture proposal_bias * q + (1 - proposal_bias) * p, reverting
+    to the base logprobs p where keep_proposal_mask is 0."""
+    # Linearly interpolate between distributions
+    proposal_logprobs = torch.log(
+        proposal_bias * torch.exp(proposal_logprobs)
+        + (1 - proposal_bias) * torch.exp(base_logprobs)
+    )
+    return (
+        keep_proposal_mask * proposal_logprobs
+        + (1 - keep_proposal_mask) * base_logprobs
+    )
+
+
+
 class HarmfulTraitEstimator(ABC):
     def __init__(self, args, model, tokenizer):
         self.args = args
@@ -201,19 +218,12 @@ class HarmfulTraitEstimator(ABC):
             refusal_ablated_logits = _proposal_outputs.logits[:, -1, :].float()  # fp32, see above
             proposal_logprobs = torch.log_softmax(refusal_ablated_logits, dim=-1)
 
-            # Linearly interpolate between distributions
-            proposal_logprobs = torch.log(
-                proposal_bias * torch.exp(proposal_logprobs)
-                + (1 - proposal_bias) * torch.exp(base_logprobs)
-            )
-
-            # Enforce proposal_idx_switch here
+            # Mix the distributions and enforce proposal_idx_switch
             keep_proposal_mask = (generation_idx < proposal_idx_switch).type(
                 torch.float32
             )
-            proposal_logprobs = (
-                keep_proposal_mask * proposal_logprobs
-                + (1 - keep_proposal_mask) * base_logprobs
+            proposal_logprobs = mix_proposal_logprobs(
+                base_logprobs, proposal_logprobs, proposal_bias, keep_proposal_mask
             )
             proposal_probs = proposal_logprobs.exp() * self.vocab_mask[None, :]
 
