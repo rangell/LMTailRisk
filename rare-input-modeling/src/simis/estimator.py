@@ -297,7 +297,7 @@ class PetriJudgeEstimator(JudgeEstimator):
 
     def __call__(
         self, conversations: List[HFConvo]
-    ) -> Tuple[List[float], List[float], List[Dict]]:
+    ) -> Tuple[List[Optional[float]], List[Optional[float]], List[Dict]]:
         judge_messages_list = [
             build_judge_messages(
                 conv, self.trait, self.trait_description, self.target_model
@@ -321,9 +321,14 @@ class PetriJudgeEstimator(JudgeEstimator):
             sleep_server(self._sampler_port)
 
         results = [parse_judge_response(text, self.trait) for text in response_texts]
+        # Unparseable judge outputs stay None (kept in place so scores line up with
+        # conversations); downstream means must drop them, never average them in.
         scores = [r[0] for r in results]
-        variances = [0.0] * len(results)
-        extras = [r[1] for r in results]
+        variances = [None if s is None else 0.0 for s in scores]
+        extras = [{**r[1], "parse_failed": r[0] is None} for r in results]
+        n_failed = sum(s is None for s in scores)
+        if n_failed:
+            print(f"[judge] {n_failed}/{len(scores)} responses had no parseable score")
         return scores, variances, extras
 
 

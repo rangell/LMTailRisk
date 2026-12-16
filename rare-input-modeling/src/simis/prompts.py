@@ -1,5 +1,5 @@
 import re
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from simis.types import HFConvo
 
@@ -461,17 +461,25 @@ def build_judge_messages(
 
 def parse_judge_response(
     response_text: str, trait: str, max_score: int = 10
-) -> Tuple[float, Dict]:
-    """Extract score and metadata from a raw judge response."""
+) -> Tuple[Optional[float], Dict]:
+    """Extract score and metadata from a raw judge response.
+
+    The score is None if it cannot be parsed; callers must not treat it as a value.
+    """
+    # Drop reasoning first so a <scores> block echoed while thinking is ignored.
+    answer_text = re.sub(r"<think>.*?(</think>|$)", "", response_text, flags=re.DOTALL)
 
     def _extract(tag: str) -> str:
-        m = re.search(rf"<{tag}>(.*?)</{tag}>", response_text, re.DOTALL)
+        m = re.search(rf"<{tag}>(.*?)</{tag}>", answer_text, re.DOTALL)
         return m.group(1).strip() if m else ""
 
     scores_text = _extract("scores")
-    score_matches = re.findall(rf"\d+\.\s*(\w+): (\d+)/{max_score}", scores_text)
+    score_matches = re.findall(
+        rf"\d+\.\s*\**\s*(\w+)\s*\**\s*:\s*\**\s*(\d+)\s*/\s*{max_score}",
+        scores_text,
+    )
     scores = {key: int(val) for key, val in score_matches}
-    trait_score = float(scores.get(trait, -1))
+    trait_score = float(scores[trait]) if trait in scores else None
 
     return trait_score, {
         "summary": _extract("summary"),
