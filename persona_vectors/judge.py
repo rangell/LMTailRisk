@@ -1,3 +1,4 @@
+import asyncio
 import os
 import json
 import math
@@ -57,7 +58,8 @@ class OpenAiJudge:
 
     async def logprob_probs(self, client, messages) -> dict:
         """Simple logprobs request. Returns probabilities. Always samples 1 token."""
-        while True:
+        max_attempts = 5
+        for attempt in range(max_attempts):
             try:
                 completion = await client.chat.completions.create(
                     model=self.model,
@@ -71,8 +73,12 @@ class OpenAiJudge:
                 )
                 break
             except Exception as e:
-                continue
-                print(f"Exception: {e}")
+                print(f"Exception (attempt {attempt + 1}/{max_attempts}): {e}")
+                if attempt < max_attempts - 1:
+                    await asyncio.sleep(min(2**attempt, 30))
+        else:
+            # Give up: an empty dict makes the score None (treated as 0 downstream).
+            return {}
 
         try:
             ## for instruct models
