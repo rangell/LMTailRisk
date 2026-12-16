@@ -48,6 +48,7 @@ def run_cem(
         proposal_bias_arr=proposal_bias_arr,
     )
     if cross_entropy_tensor is not None:
+        assert torch.isfinite(cross_entropy_tensor).all(), cross_entropy_tensor
         argmin_indices = torch.unravel_index(
             torch.argmin(cross_entropy_tensor), cross_entropy_tensor.shape
         )
@@ -167,6 +168,7 @@ def set_proposal_hparams(
             pickle.dump(model_output_dict, f)
     wait_for_everyone()
 
+    assert torch.isfinite(cross_entropy_tensor).all(), cross_entropy_tensor
     argmin_indices = torch.unravel_index(
         torch.argmin(cross_entropy_tensor), cross_entropy_tensor.shape
     )

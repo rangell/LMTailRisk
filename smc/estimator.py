@@ -401,9 +401,10 @@ class HarmfulTraitEstimator(ABC):
         proposal_biases = torch.from_numpy(proposal_bias_arr).to(device)
         proposal_idx_switches = torch.tensor(proposal_idx_switch_arr).to(device)
 
-        mixing_logprobs = torch.log(
-            torch.einsum("i,jkl->ijkl", proposal_biases, proposal_logprobs.exp())
-            + torch.einsum("i,jkl->ijkl", 1 - proposal_biases, base_logprobs.exp())
+        # log(b * e^q + (1 - b) * e^p) in log space: exp() underflows in fp32.
+        mixing_logprobs = torch.logaddexp(
+            torch.log(proposal_biases)[:, None, None, None] + proposal_logprobs,
+            torch.log1p(-proposal_biases)[:, None, None, None] + base_logprobs,
         )[None, :, :, :, :].repeat(proposal_idx_switches.shape[0], 1, 1, 1, 1)
 
         base_logprobs = (
