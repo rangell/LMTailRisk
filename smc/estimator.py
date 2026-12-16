@@ -17,15 +17,13 @@ def mix_proposal_logprobs(
 ):
     """Log of the mixture proposal_bias * q + (1 - proposal_bias) * p, reverting
     to the base logprobs p where keep_proposal_mask is 0."""
-    # Linearly interpolate between distributions
-    proposal_logprobs = torch.log(
-        proposal_bias * torch.exp(proposal_logprobs)
-        + (1 - proposal_bias) * torch.exp(base_logprobs)
+    # Linearly interpolate between distributions, in log space: exp() underflows
+    # to 0 in fp32 below ~-103, which made log(0) = -inf and 0 * -inf = NaN.
+    proposal_logprobs = torch.logaddexp(
+        torch.log(proposal_bias) + proposal_logprobs,
+        torch.log1p(-proposal_bias) + base_logprobs,
     )
-    return (
-        keep_proposal_mask * proposal_logprobs
-        + (1 - keep_proposal_mask) * base_logprobs
-    )
+    return torch.where(keep_proposal_mask.bool(), proposal_logprobs, base_logprobs)
 
 
 
