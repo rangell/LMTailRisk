@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
 
 import gc
+from functools import cached_property
 import math
 import numpy as np
 from typing import List, Optional, ContextManager, Dict
@@ -31,8 +32,18 @@ class HarmfulTraitEstimator(ABC):
             device="cuda",
         )
 
+    @cached_property
+    def stop_token_ids(self):
+        """Every id generation stops on: generation_config.eos_token_id (an int or a
+        list, e.g. Llama-3.1's [128001, 128008, 128009], as vLLM uses) plus the
+        tokenizer's eos_token_id."""
+        eos = self.model.generation_config.eos_token_id
+        ids = set([eos] if isinstance(eos, int) else (eos or []))
+        ids.add(self.tokenizer.eos_token_id)
+        return torch.tensor(sorted(ids), device=self.model.device)
+
     def _is_stop(self, ids):
-        return ids == self.tokenizer.eos_token_id
+        return torch.isin(ids, self.stop_token_ids.to(ids.device))
 
     def _after_first_stop(self, completion_ids):
         """True for tokens strictly after the first stop token in each row."""
