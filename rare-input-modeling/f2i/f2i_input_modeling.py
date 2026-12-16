@@ -243,6 +243,14 @@ def tokenize(examples, tokenizer, max_length: int) -> dict:
     }
 
 
+def build_data_collator(tokenizer):
+    return DataCollatorForLanguageModeling(
+        tokenizer=tokenizer,
+        mlm=False,
+        pad_to_multiple_of=8,
+    )
+
+
 def prepare_dataset(split: str, num_samples: int):
     """Load ReXGradient and normalize column names.
 
@@ -494,11 +502,7 @@ def main():
         desc="Tokenize eval",
     )
 
-    data_collator = DataCollatorForLanguageModeling(
-        tokenizer=tokenizer,
-        mlm=False,
-        pad_to_multiple_of=8,
-    )
+    data_collator = build_data_collator(tokenizer)
 
     output_dir = Path(args.output_dir).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
