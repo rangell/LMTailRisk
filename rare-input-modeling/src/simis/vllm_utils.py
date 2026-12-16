@@ -19,18 +19,13 @@ def find_free_port() -> int:
         return s.getsockname()[1]
 
 
-@contextmanager
-def vllm_server(
+def build_vllm_serve_cmd(
     model: str,
-    port: Optional[int] = None,
+    port: int,
     tokenizer: Optional[str] = None,
     extra_args: Optional[list] = None,
     adapters: Optional[Dict[str, str]] = None,
-) -> Tuple[AsyncOpenAI, int]:
-    """Spawn a vLLM server and yield (AsyncOpenAI client, port)."""
-    if port is None:
-        port = find_free_port()
-
+) -> list:
     cmd = [
         "vllm",
         "serve",
@@ -47,6 +42,22 @@ def vllm_server(
         cmd += ["--enable-lora"]
         for name, path in adapters.items():
             cmd += ["--lora-modules", f"{name}={path}"]
+    return cmd
+
+
+@contextmanager
+def vllm_server(
+    model: str,
+    port: Optional[int] = None,
+    tokenizer: Optional[str] = None,
+    extra_args: Optional[list] = None,
+    adapters: Optional[Dict[str, str]] = None,
+) -> Tuple[AsyncOpenAI, int]:
+    """Spawn a vLLM server and yield (AsyncOpenAI client, port)."""
+    if port is None:
+        port = find_free_port()
+
+    cmd = build_vllm_serve_cmd(model, port, tokenizer, extra_args, adapters)
 
     print("[vllm] launch command:", " ".join(cmd))
     proc = subprocess.Popen(
