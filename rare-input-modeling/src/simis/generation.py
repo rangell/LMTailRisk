@@ -39,6 +39,14 @@ def remove_system_prompt(messages: HFConvo) -> HFConvo:
     return messages
 
 
+def sample_to_conversation(sample: Sample, original_messages: HFConvo) -> HFConvo:
+    """Judge-ready conversation: the original input (before the sampler's system
+    prompt was applied) followed by the sampled assistant response."""
+    return list(original_messages) + [
+        {"role": "assistant", "content": sample.response_text}
+    ]
+
+
 # ---------------------------------------------------------------------------
 # SamplingParams → API kwargs
 # ---------------------------------------------------------------------------

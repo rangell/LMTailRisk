@@ -12,7 +12,7 @@ HFConvo = List[HFMessage]
 @dataclass
 class Sample:
     """One generated response from the proposal model, for a single input."""
-    input_messages: HFConvo          # prompt (no system prompt applied)
+    input_messages: HFConvo          # prompt as sent to the sampler (its system prompt included)
     response_text: str               # decoded response
     token_ids: List[int]             # full sequence: prompt + response token IDs
     mask: List[int]                  # 1 = response token, 0 = prompt token
