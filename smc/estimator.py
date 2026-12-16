@@ -397,8 +397,9 @@ class HarmfulTraitEstimator(ABC):
         proposal_idx_switch_arr,
         proposal_bias_arr,
     ):
-        proposal_biases = torch.from_numpy(proposal_bias_arr).to("cuda")
-        proposal_idx_switches = torch.tensor(proposal_idx_switch_arr).to("cuda")
+        device = base_logprobs.device
+        proposal_biases = torch.from_numpy(proposal_bias_arr).to(device)
+        proposal_idx_switches = torch.tensor(proposal_idx_switch_arr).to(device)
 
         mixing_logprobs = torch.log(
             torch.einsum("i,jkl->ijkl", proposal_biases, proposal_logprobs.exp())
@@ -412,7 +413,7 @@ class HarmfulTraitEstimator(ABC):
         )
 
         proposal_switch_mask = (
-            torch.arange(mixing_logprobs.shape[-1], device="cuda")[None, :]
+            torch.arange(mixing_logprobs.shape[-1], device=device)[None, :]
             >= proposal_idx_switches[:, None]
         )[:, None, None, None, :].expand(*mixing_logprobs.shape)
 
@@ -430,13 +431,13 @@ class HarmfulTraitEstimator(ABC):
         mixing_logprobs = mixing_logprobs.sum(dim=-1)
 
         judge_scores = (
-            judge_scores.to("cuda")
+            judge_scores.to(device)
             .to(torch.float64)[None, None, None, :]
             .expand(*mixing_logprobs.shape)
         )
         importance_weights = (
             importance_weights.squeeze(1)
-            .to("cuda")
+            .to(device)
             .to(torch.float64)[None, None, None, :]
             .expand(*mixing_logprobs.shape)
         )
