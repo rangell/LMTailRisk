@@ -130,7 +130,9 @@ def main(model, trait, judge_model="openai/gpt-oss-120b"):
             judge_launch_script="launch_judge_local.sh",
             coef=coef,
             layer=layer,
-            steering_type="response",
+            # Must match smc/est_persona.py, which asserts steering_type == "all";
+            # the best coef/layer centres the CEM search there.
+            steering_type="all",
             vector_path=f"persona_vectors/persona_vectors/{model_shortname}/{trait}_response_avg_diff.pt",
         )
 
