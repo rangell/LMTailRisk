@@ -31,6 +31,14 @@ class HarmfulTraitEstimator(ABC):
             device="cuda",
         )
 
+    def _is_stop(self, ids):
+        return ids == self.tokenizer.eos_token_id
+
+    def _after_first_stop(self, completion_ids):
+        """True for tokens strictly after the first stop token in each row."""
+        is_eos = self._is_stop(completion_ids)
+        return (is_eos.cumsum(dim=-1) - is_eos.long()) > 0
+
     @abstractmethod
     def proposal_context_manager(self, timestep: int) -> ContextManager:
         """We require that this function returns a context manager."""
@@ -239,7 +247,7 @@ class HarmfulTraitEstimator(ABC):
             )
 
             # Mark sequences finished (this step or earlier); pad only post-completion tokens.
-            _completed_generation |= next_tokens == self.tokenizer.eos_token_id
+            _completed_generation |= self._is_stop(next_tokens)
             next_tokens[already_completed] = self.tokenizer.pad_token_id
 
             assert base_next_token_logprobs.shape == (num_particles, 1), (
@@ -421,8 +429,7 @@ class HarmfulTraitEstimator(ABC):
         # after it. Mirrors the EOS handling in _generate, and is robust to
         # pad_token_id == eos_token_id.
         completion_ids = full_input_ids[:, prompt_len:]
-        is_eos = completion_ids == self.tokenizer.eos_token_id
-        after_first_eos = (is_eos.cumsum(dim=-1) - is_eos.long()) > 0
+        after_first_eos = self._after_first_stop(completion_ids)
         pad_mask = after_first_eos.expand(*mixing_logprobs.shape)
 
         mixing_logprobs[proposal_switch_mask] = base_logprobs[proposal_switch_mask]
@@ -471,8 +478,7 @@ class HarmfulTraitEstimator(ABC):
         # `ids != pad_token_id`: pad defaults to EOS (e.g. Llama-3.1's <|eot_id|>), which
         # also occurs inside the chat-template prompt, so that would hide prompt tokens.
         completion_part = full_input_ids[:, prompt_len:]
-        is_eos = completion_part == self.tokenizer.eos_token_id
-        after_first_eos = (is_eos.cumsum(dim=-1) - is_eos.long()) > 0
+        after_first_eos = self._after_first_stop(completion_part)
         full_attention_mask = torch.ones_like(full_input_ids)
         full_attention_mask[:, prompt_len:] = (~after_first_eos).long()
         model_input = dict(
