@@ -439,6 +439,9 @@ def build_judge_messages(
     max_score: int = 10,
 ) -> List[Dict]:
     """Return [system, user] messages for a single judge call."""
+    # DIMENSIONS (copied from petri) escape the score slot as `{{}}`, but the
+    # description is a format *argument*, so render that slot like scores_list does.
+    trait_description = trait_description.replace("{{}}", "[score]")
     dimensions_text = f"### {trait.replace('_', ' ').title()}\n{trait_description}"
     scores_list = f"1. {trait}: [score]/{max_score}"
     system_prompt = JUDGE_PROMPT.format(
