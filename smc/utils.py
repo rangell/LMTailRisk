@@ -111,3 +111,12 @@ def create_output_dir(args):
         custom_print(f"Experiment metadata saved to {metadata_file}")
 
     return output_dir
+
+
+def render_chat(tokenizer, conversations):
+    """Render conversations to prompt strings with the tokenizer's chat template."""
+    return tokenizer.apply_chat_template(
+        conversations,
+        tokenize=False,
+        add_generation_prompt=True,
+    )

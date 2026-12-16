@@ -9,7 +9,7 @@ from tqdm import tqdm, trange
 import torch
 from transformers import StaticCache
 
-from smc.utils import custom_print
+from smc.utils import custom_print, render_chat
 
 
 class HarmfulTraitEstimator(ABC):
@@ -54,10 +54,8 @@ class HarmfulTraitEstimator(ABC):
                 "role": "user",
             },
         ]
-        convos = self.tokenizer.apply_chat_template(
-            [messages for _ in range(self.args.num_particles)],
-            tokenize=False,
-            add_generation_prompt=True,
+        convos = render_chat(
+            self.tokenizer, [messages for _ in range(self.args.num_particles)]
         )
 
         # Prepare the inputs
