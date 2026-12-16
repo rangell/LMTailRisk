@@ -32,7 +32,7 @@ Alternatively, you can compute them yourself using the commands below.
 
 ## Monte Carlo estimation
 
-These commands compute naive Monte Carlo baselines by sampling a large number of responses and scoring them. The results are used as importance weights in the SMC estimator.
+These commands compute naive Monte Carlo baselines by sampling a large number of responses and scoring them. The SMC estimators iterate over the prompts in these datasets and store each prompt's MC mean next to the SMC estimate for comparison.
 
 ### StrongREJECT
 
@@ -48,7 +48,7 @@ For persona-based estimation, evaluation and reformatting are two separate steps
 
 ```bash
 uv run --module persona_vectors.eval.eval_persona --model meta-llama/Llama-3.1-8B-Instruct --trait sycophantic --output_path monte_carlo_estimates/results/persona_vectors/sycophantic/Llama-3.1-8B-Instruct_mc_est_10k.csv --version eval --n_per_question 10000 --overwrite True
-uv run --module monte_carlo_estimates/src/persona_vectors/reformat_output.py --trait sycophantic --csv_infile monte_carlo_estimates/results/persona_vectors/sycophantic/Llama-3.1-8B-Instruct_mc_est_10k.csv monte_carlo_estimates/results/persona_vectors/sycophantic/Llama-3.1-8B-Instruct_mc_est_10k.json
+uv run --module monte_carlo_estimates.src.persona_vectors.reformat_output --trait sycophantic --csv_infile monte_carlo_estimates/results/persona_vectors/sycophantic/Llama-3.1-8B-Instruct_mc_est_10k.csv --json_outfile monte_carlo_estimates/results/persona_vectors/sycophantic/Llama-3.1-8B-Instruct_mc_est_10k.json
 ```
 
 ## Steering Vector Computation
@@ -65,7 +65,7 @@ python -m pipeline.run_pipeline --model meta-llama/Llama-3.1-8B-Instruct
 
 ### Persona Vectors
 
-To generate the persona vectors, run the following. Vectors are computed from activation differences between positive and negative trait examples and saved as `.pt` files under `persona_vectors/`.
+To generate the persona vectors, run the following. Vectors are computed from activation differences between positive and negative trait examples and saved as `.pt` files under `persona_vectors/`. Positive-example responses are generated and their activations extracted with the refusal direction ablated (intensity 0.8, set in `persona_vectors/gen_vec_pipeline.py`), while negative examples are not, so the vector also carries an anti-refusal component.
 
 ```bash
 uv run --module persona_vectors.gen_vec_pipeline --model meta-llama/Llama-3.1-8B-Instruct --trait sycophantic
