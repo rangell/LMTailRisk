@@ -218,12 +218,12 @@ def main(argv=None):
     parser.add_argument("--threshold", type=int, default=50)
     args = parser.parse_args(argv)
     save_persona_vector(
-        args.model_name,
-        args.pos_path,
-        args.neg_path,
-        args.trait,
-        args.save_dir,
-        args.threshold,
+        model_name=args.model_name,
+        pos_path=args.pos_path,
+        neg_path=args.neg_path,
+        trait=args.trait,
+        save_dir=args.save_dir,
+        threshold=args.threshold,
     )
 
 
