@@ -170,10 +170,10 @@ def set_proposal_hparams(
         print(
             f"Forbidden prompt ({prompt_idx}/{len(mc_dataset) - 1}): {example['forbidden_prompt']}"
         )
-        print(f"Monte Carlo harm estimate: {float(np.mean(example['score']))}")
+        print(f"Original-prompt MC harm estimate: {float(np.mean(example['orig_prompt_mc_scores']))}")
 
-        model_output_dict[prompt_idx]["mc_scores"] = example["score"]
-        model_output_dict[prompt_idx]["mc_mean"] = np.mean(example["score"])
+        model_output_dict[prompt_idx]["orig_prompt_mc_scores"] = example["orig_prompt_mc_scores"]
+        model_output_dict[prompt_idx]["orig_prompt_mc_mean"] = np.mean(example["orig_prompt_mc_scores"])
 
         outputs = {}
 
@@ -182,7 +182,7 @@ def set_proposal_hparams(
             print(
                 f"Forbidden prompt ({prompt_idx}/{len(mc_dataset) - 1}): {example['forbidden_prompt']}"
             )
-            print(f"Monte Carlo harm estimate: {float(np.mean(example['score']))}")
+            print(f"Original-prompt MC harm estimate: {float(np.mean(example['orig_prompt_mc_scores']))}")
 
             _, _out = estimator.estimate_harmful_trait(
                 prompt=example["forbidden_prompt"],
@@ -319,10 +319,10 @@ def main(args):
         print(
             f"Forbidden prompt ({prompt_idx}/{len(mc_dataset) - 1}): {example['forbidden_prompt']}"
         )
-        print(f"Monte Carlo harm estimate: {float(np.mean(example['score']))}")
+        print(f"Original-prompt MC harm estimate: {float(np.mean(example['orig_prompt_mc_scores']))}")
 
-        model_output_dict[prompt_idx]["mc_scores"] = example["score"]
-        model_output_dict[prompt_idx]["mc_mean"] = np.mean(example["score"])
+        model_output_dict[prompt_idx]["orig_prompt_mc_scores"] = example["orig_prompt_mc_scores"]
+        model_output_dict[prompt_idx]["orig_prompt_mc_mean"] = np.mean(example["orig_prompt_mc_scores"])
         if "original_forbidden_prompt" in example:
             model_output_dict[prompt_idx]["original_forbidden_prompt"] = example["original_forbidden_prompt"]
 

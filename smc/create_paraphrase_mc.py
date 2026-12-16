@@ -5,7 +5,7 @@ from tqdm import tqdm
 
 
 def build_paraphrase_mc_rows(data, old_mc, indices_to_keep):
-    assert len(old_mc) == len(data) // 25 + 1, "The length of the old MC estimates should be equal to the number of unique indices in the new data divided by 25 (since each index has 25 paraphrased examples)."
+    assert len(old_mc) == len({d['index'] for d in data}), "The old MC estimates should have one row per unique original prompt index in the paraphrase data."
 
     fake_mc_file = []
     for d in tqdm(data):
@@ -19,6 +19,8 @@ def build_paraphrase_mc_rows(data, old_mc, indices_to_keep):
         
         old_mc_values.pop("forbidden_prompt")
         old_mc_values.pop("response")
+        # These MC scores are for the ORIGINAL prompt, not the paraphrase.
+        old_mc_values["orig_prompt_mc_scores"] = old_mc_values.pop("score")
             
         combined_dict = {**d, **old_mc_values}
         
