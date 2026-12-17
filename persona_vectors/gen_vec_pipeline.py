@@ -3,6 +3,7 @@ import gc
 import json
 import torch
 import subprocess
+import sys
 import logging
 import fire
 from itertools import product
@@ -77,7 +78,7 @@ def main(model, trait, judge_model="openai/gpt-oss-120b"):
 
     os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
 
-    busy_gpu_subprocess = subprocess.Popen(["python", "misc/run_50xALL.py"])
+    busy_gpu_subprocess = subprocess.Popen([sys.executable, "misc/run_50xALL.py"])
 
     save_dir = f"persona_vectors/persona_vectors/{model_shortname}/"
     save_persona_vector(
