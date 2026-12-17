@@ -17,6 +17,7 @@ class _Estimator(HarmfulTraitEstimator):
 def test_cem_cross_entropy_is_finite_when_exp_underflows():
     est = _Estimator.__new__(_Estimator)
     est.tokenizer = SimpleNamespace(eos_token_id=2, pad_token_id=2)
+    est.stop_token_ids = torch.tensor([2])  # set by O1 from model.generation_config
 
     # One steering setting, one particle, two completion tokens (no EOS). The first
     # sampled token has logprob -200 under the proposal: exp() underflows in fp32.

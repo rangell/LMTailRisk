@@ -35,6 +35,7 @@ def test_cem_forward_disables_kv_cache():
     est.args = SimpleNamespace(fwd_batch_size=8)
     est.model = _FakeModel()
     est.tokenizer = SimpleNamespace(eos_token_id=2, pad_token_id=2)
+    est.stop_token_ids = torch.tensor([2])  # set by O1 from model.generation_config
 
     full_input_ids = torch.tensor([[1, 5, 6, 7, 2]])
     with pytest.raises(_Stop):
