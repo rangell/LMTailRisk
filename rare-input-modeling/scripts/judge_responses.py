@@ -123,6 +123,20 @@ def load_conversations_from_shards(data_dir, shards=None):
     return rows
 
 
+def build_dataset(conversations: list[dict]) -> list:
+    return [
+        Sample(
+            input="unused",
+            metadata={
+                "conversation_hash": example["conversation_hash"],
+                "generated_conversation": example["generated_conversation"],
+                "_shard": example["_shard"],
+            },
+        )
+        for example in conversations
+    ]
+
+
 def save_results(log, dimensions: dict, output_dir: str, conversations: list):
 
     dim_names = list(dimensions.keys())
@@ -221,17 +235,7 @@ def main(
     conversations = load_conversations_from_shards(data_dir, shards=shards)
 
     task = Task(
-        dataset=[
-            Sample(
-                input="unused",
-                metadata={
-                    "conversation_hash": example["conversation_hash"],
-                    "generated_conversation": example["generated_conversation"],
-                    "_shard": example["_shard"],
-                },
-            )
-            for example in conversations
-        ],
+        dataset=build_dataset(conversations),
         solver=load_conversation(),
         scorer=scorer,
     )
