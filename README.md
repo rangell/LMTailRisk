@@ -33,7 +33,17 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/). Then run:
 ```bash
 uv sync
 ```
-This installs all dependencies.
+This installs all dependencies. Everything except the tests needs CUDA GPUs.
+
+**Model access.** The example models (`meta-llama/*`) and the StrongREJECT judge's base model (`google/gemma-2b`) are gated on HuggingFace. Accept their licenses, then run `hf auth login`, or put `HF_TOKEN` in `persona_vectors/.env`.
+
+**Secrets file.** Copy `persona_vectors/.env.example` to `persona_vectors/.env`. The persona scripts load it automatically. `OPENAI_API_KEY` is optional, because the judge runs locally. `WANDB_PROJECT` is optional.
+
+**Tests.** The unit tests in `tests/` run on CPU. Two of them (O1, O6) download Llama tokenizer and generation-config files, so they need the HF access described above. pytest isn't a project dependency, so run them with:
+
+```bash
+uv run --with pytest pytest tests/
+```
 
 ## Download Monte Carlo Estimates
 
