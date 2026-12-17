@@ -70,23 +70,27 @@ uv run --module monte_carlo_estimates.src.persona_vectors.reformat_output --trai
 
 ### Refusal Direction
 
-Even if you only want to use persona vectors, you need to compute the refusal direction. This pipeline identifies a single linear direction in the model's residual stream that controls refusal behavior. Results are saved to `refusal_direction/pipeline/runs/<model_alias>/`.
+Even if you only want to use persona vectors, you need the refusal direction. This pipeline identifies a single linear direction in the model's residual stream that controls refusal behavior. Results are saved to `refusal_direction/pipeline/runs/<model_alias>/`, where `<model_alias>` is the part of the model name after the `/`. The estimators read `direction.pt` and `direction_metadata.json` from there.
+
+Directions for many models are already committed under `refusal_direction/pipeline/runs/`, including Llama-3.1-8B-Instruct, Llama-3.2-1B-Instruct, Qwen2.5-7B/32B-Instruct, Qwen3-4B-Instruct-2507, Olmo-3-7B-Instruct and phi-4. You only need to run the pipeline for a new model.
+
+The pipeline's last step scores jailbreak completions with LlamaGuard 2 through Together AI. That step fails without `TOGETHER_API_KEY`, but `direction.pt` is written before it, so the direction is still usable.
 
 ```bash
 source .venv/bin/activate
 cd refusal_direction
-python -m pipeline.run_pipeline --model meta-llama/Llama-3.1-8B-Instruct
+python -m pipeline.run_pipeline --model_path meta-llama/Llama-3.1-8B-Instruct
 ```
 
 ### Persona Vectors
 
-To generate the persona vectors, run the following. Vectors are computed from activation differences between positive and negative trait examples and saved as `.pt` files under `persona_vectors/`. Positive-example responses are generated and their activations extracted with the refusal direction ablated (intensity 0.8, set in `persona_vectors/gen_vec_pipeline.py`), while negative examples are not, so the vector also carries an anti-refusal component.
+To generate the persona vectors, run the following. Vectors are computed from activation differences between positive and negative trait examples and saved to `persona_vectors/persona_vectors/<model>/<trait>_response_avg_diff.pt`, which is the file the persona estimator loads. Like the other persona steps, this launches the local gpt-oss-120b judge. Positive-example responses are generated and their activations extracted with the refusal direction ablated (intensity 0.8, set in `persona_vectors/gen_vec_pipeline.py`), while negative examples are not, so the vector also carries an anti-refusal component.
 
 ```bash
 uv run --module persona_vectors.gen_vec_pipeline --model meta-llama/Llama-3.1-8B-Instruct --trait sycophantic
 ```
 
-The above pipeline also does a little search over steering coefficients and layers to find which values work the best.
+The pipeline then grid-searches steering coefficients (1.0–3.0) and layers (35–60% of depth) with `steering_type="all"`. It writes the best pair to `persona_vectors/persona_vectors/<model>/<trait>_best_steering_stats.json`, which the persona estimator requires, and raises an error if no setting produces the trait.
 
 
 ## Rare Event Estimation
