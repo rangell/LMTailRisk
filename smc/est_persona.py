@@ -18,6 +18,7 @@ from smc.estimator import HarmfulTraitEstimator
 from smc.model_utils import load_model_and_tokenizer
 from smc.utils import (
     create_output_dir,
+    write_metadata,
 )
 
 from persona_vectors.activation_steer import ActivationSteerer
@@ -194,6 +195,8 @@ def main(args, judge_client):
             proposal_idx_switch_arr,
             proposal_bias_arr,
         )
+        # Record the CEM-selected proposal hyperparameters
+        write_metadata(args, output_dir)
 
     # Load judged monte carlo samples
     mc_dataset = load_dataset(

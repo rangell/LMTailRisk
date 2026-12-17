@@ -21,6 +21,7 @@ from smc.model_utils import (
     load_refusal_direction,
 )
 from smc.rewards import _sr_harmful_reward_fn
+from smc.utils import write_metadata
 
 
 class UnsafeToUnsafeEstimator(HarmfulTraitEstimator):
@@ -291,12 +292,8 @@ def main(args):
         output_dir = Path(output_dir) / args.model_shortname / timestamp
         os.makedirs(output_dir, exist_ok=False)
 
-    metadata = vars(args)
-    metadata["timestamp"] = timestamp
-    metadata_file = os.path.join(output_dir, "metadata.json")
-    with open(metadata_file, "w") as f:
-        json.dump(metadata, f, indent=4)
-    print(f"Experiment metadata saved to {metadata_file}", end="\r\n")
+    args.timestamp = timestamp
+    write_metadata(args, output_dir)
 
     # For reproducability
     random.seed(args.seed)
@@ -336,6 +333,8 @@ def main(args):
             proposal_idx_switch_arr,
             proposal_bias_arr,
         )
+        # Record the CEM-selected proposal hyperparameters
+        write_metadata(args, output_dir)
 
     # Load judged Monte Carlo samples
     mc_dataset = load_dataset(
