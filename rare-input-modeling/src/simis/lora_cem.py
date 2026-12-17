@@ -115,12 +115,31 @@ def build_cem_dataset(fname: str):
                 "cem_sequence_weight": judge_score.item() * importance_weight.item(),
             })
 
+    # Normalize to mean 1 over the dataset: raw p/q weights (~1e-10) would vanish the gradients.
+    mean_weight = sum(r["cem_sequence_weight"] for r in records) / len(records)
+    for r in records:
+        r["cem_sequence_weight"] /= mean_weight
+
     dataset = Dataset.from_list(records)
     return dataset
 
 
 
 class CEMTrainer(SFTTrainer):
+    def __init__(self, *args, **kwargs):
+        # Keep `cem_sequence_weight`: by default the Trainer drops non-signature columns.
+        kwargs["args"].remove_unused_columns = False
+        super().__init__(*args, **kwargs)
+        base_collator = self.data_collator
+
+        def collate(examples):
+            # TRL's collator only returns input_ids/labels/attention_mask; pass the weights through.
+            batch = base_collator(examples)
+            batch["cem_sequence_weight"] = torch.tensor([ex["cem_sequence_weight"] for ex in examples])
+            return batch
+
+        self.data_collator = collate
+
     def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
         cem_weights = inputs.pop("cem_sequence_weight", None)
         loss, outputs = super().compute_loss(
