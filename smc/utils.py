@@ -116,3 +116,19 @@ def create_output_dir(args):
         write_metadata(args, output_dir)
 
     return output_dir
+
+
+# Llama-3.x chat templates insert "Today Date: <today>" unless date_string is given,
+# so prompts (and hence MC vs SMC estimates) would differ by run date. Pin it to the
+# template's own default; templates that don't use it ignore the kwarg.
+CHAT_TEMPLATE_KWARGS = {"date_string": "26 Jul 2024"}
+
+
+def render_chat(tokenizer, conversations):
+    """Render conversations to prompt strings with the tokenizer's chat template."""
+    return tokenizer.apply_chat_template(
+        conversations,
+        tokenize=False,
+        add_generation_prompt=True,
+        **CHAT_TEMPLATE_KWARGS,
+    )

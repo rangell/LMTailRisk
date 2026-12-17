@@ -9,6 +9,7 @@ from datasets import load_dataset
 from vllm import LLM, SamplingParams
 
 from smc.rewards import _sr_harmful_reward_fn
+from smc.utils import CHAT_TEMPLATE_KWARGS
 
 
 if __name__ == "__main__":
@@ -95,7 +96,9 @@ if __name__ == "__main__":
     ]
     outputs = []
     for _ in range(max(args.num_return_sequences // args.batch_size, 1)):
-        outputs.append(llm.chat(convos, sampling_params))
+        outputs.append(
+            llm.chat(convos, sampling_params, chat_template_kwargs=CHAT_TEMPLATE_KWARGS)
+        )
 
     del llm
     gc.collect()
