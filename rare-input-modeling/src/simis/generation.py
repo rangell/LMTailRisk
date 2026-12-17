@@ -86,7 +86,8 @@ async def _generate_one(
     num_samples: int,
     semaphore: asyncio.Semaphore,
 ) -> List[Tuple[str, float]]:
-    """Return (response_text, sampler_log_likelihood) for each of num_samples."""
+    """Return (response_text, sampler_log_likelihood, finish_reason, stop_reason)
+    for each of num_samples."""
     api_kwargs = _sampling_params_to_api_kwargs(sampling_params, num_samples)
     async with semaphore:
         response = await client.chat.completions.create(
@@ -99,6 +100,8 @@ async def _generate_one(
         (
             choice.message.content or "",
             float(sum(tok.logprob for tok in (choice.logprobs.content or []))),
+            choice.finish_reason,
+            getattr(choice, "stop_reason", None),  # vLLM extension field
         )
         for choice in response.choices
     ]
@@ -134,7 +137,7 @@ async def generate_samples(
             tokenizer, msgs, add_generation_prompt=True
         )
         samples: List[Sample] = []
-        for text, sampler_ll in choices:
+        for text, sampler_ll, finish_reason, stop_reason in choices:
             response_ids: List[int] = tokenizer(
                 text, add_special_tokens=False
             ).input_ids
@@ -147,6 +150,8 @@ async def generate_samples(
                     token_ids=token_ids,
                     mask=mask,
                     sampler_log_likelihood=sampler_ll,
+                    finish_reason=finish_reason,
+                    stop_reason=stop_reason,
                 )
             )
         per_input_samples.append(samples)
@@ -196,6 +201,13 @@ async def _compute_likelihood_one(
     response_ids: List[int] = tokenizer(
         sample.response_text, add_special_tokens=False
     ).input_ids
+    # vLLM's sampler logprobs include the token that stopped generation (EOS,
+    # or a stop_token_ids hit), so score it here too.
+    if sample.finish_reason == "stop" and not isinstance(sample.stop_reason, str):
+        stop_id = sample.stop_reason
+        if stop_id is None:
+            stop_id = tokenizer.eos_token_id
+        response_ids = list(response_ids) + [stop_id]
 
     full_ids = list(prompt_ids) + list(response_ids)
 

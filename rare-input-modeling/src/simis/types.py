@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Union
 
 HFMessage = Dict[str, str]   # {"role": ..., "content": ...}
 HFConvo = List[HFMessage]
@@ -18,6 +18,9 @@ class Sample:
     mask: List[int]                  # 1 = response token, 0 = prompt token
     sampler_log_likelihood: float    # sum of per-token logprobs under sampler
     likelihood_log_likelihood: Optional[float] = None  # under likelihood model
+    finish_reason: Optional[str] = None  # sampler's "stop" or "length"
+    # vLLM: None = stopped on EOS, int = stop token id, str = stop string
+    stop_reason: Optional[Union[int, str]] = None
 
 
 @dataclass
