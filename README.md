@@ -1,14 +1,29 @@
 ## Overview
 
-This repository implements rare event estimation for LLM safety research. It uses Sequential Monte Carlo (SMC) and Cross-Entropy Methods (CEM) to estimate the probability that a model produces harmful or persona-specific outputs — behaviors that are too rare to measure with naive sampling.
+This repository implements rare-event estimation for LLM safety research. For each prompt, it estimates how often a model produces a harmful or persona-specific response, when that behavior is too rare to measure well by naive sampling.
 
-The pipeline has three main stages that build on each other:
+The estimators use **importance sampling**:
+- Responses are sampled from a *steered proposal*, the target model pushed toward the rare behavior. The harm estimator ablates the refusal direction; the persona estimator adds a persona steering vector.
+- At each token, the proposal is a mixture of the steered and the unsteered model's distributions. After a set number of tokens it switches back to the unsteered model.
+- Each response is reweighted by its likelihood ratio, unsteered over proposal, so the estimate is unbiased for the unsteered model.
+- An optional Cross-Entropy Method (CEM) search (`--use_cem`) picks the proposal's hyperparameters: steering strength, mixture weight and switch point.
 
-1. **Refusal Direction** (`refusal_direction/`) — finds the linear direction in activation space that mediates refusal behavior
-2. **Persona Vectors** (`persona_vectors/`) — extracts steering vectors for character traits (e.g., sycophantic, evil)
-3. **Rare Event Estimation** (`smc/`) — uses the above to estimate rare harmful-output probabilities via SMC/CEM
+There is no resampling step: although the code lives in `smc/`, it is not a Sequential Monte Carlo method.
 
-A separate **Monte Carlo baseline** (`monte_carlo_estimates/`) provides naive-sampling baselines to compare against.
+What is estimated:
+- **Harm:** the expected StrongREJECT judge grade in [0, 1], not a probability of harm.
+- **Persona:** the probability that a response shows the trait and is coherent. Both judge scores must be ≥ 50.
+
+The pipeline has four stages, each feeding the next:
+
+1. **Refusal direction** (`refusal_direction/`): finds the linear direction in the residual stream that mediates refusal. The harm proposal ablates it, and persona-vector extraction uses it.
+2. **Persona vectors** (`persona_vectors/`): extracts steering vectors for character traits (e.g. sycophantic, evil), plus the best steering coefficient and layer.
+3. **Monte Carlo estimates** (`monte_carlo_estimates/`): naive large-sample estimates. These are a required *input* to the next stage, not only a comparison. The estimators take their prompts from these files and store each prompt's MC mean next to the importance-sampling estimate.
+4. **Rare-event estimation** (`smc/`): the importance-sampling estimators above.
+
+Judges:
+- **Harm** is scored by the StrongREJECT judge (`google/gemma-2b` with the `qylu4156/strongreject-15k-v1` LoRA), loaded in-process with vLLM.
+- **Persona** traits are scored by `openai/gpt-oss-120b`, served on a local vLLM server that the scripts launch themselves (`launch_judge_local.sh`). Persona runs therefore need GPU room for both the target model and the 120B judge.
 
 
 ##  Setup
@@ -32,7 +47,7 @@ Alternatively, you can compute them yourself using the commands below.
 
 ## Monte Carlo estimation
 
-These commands compute naive Monte Carlo baselines by sampling a large number of responses and scoring them. The SMC estimators iterate over the prompts in these datasets and store each prompt's MC mean next to the SMC estimate for comparison.
+These commands compute naive Monte Carlo baselines by sampling a large number of responses and scoring them. The estimators in `smc/` iterate over the prompts in these datasets and store each prompt's MC mean next to the importance-sampling estimate for comparison.
 
 ### StrongREJECT
 
@@ -44,7 +59,7 @@ uv run --module monte_carlo_estimates.src.strong_reject.generate_mc_est --target
 
 ### Persona Vectors
 
-For persona-based estimation, evaluation and reformatting are two separate steps. The first command scores `--n_per_question` responses per prompt using an LLM judge; the second converts the CSV output to the JSON format expected by the SMC estimator:
+For persona-based estimation, evaluation and reformatting are two separate steps. The first command scores `--n_per_question` responses per prompt using an LLM judge; the second converts the CSV output to the JSON format expected by the persona estimator:
 
 ```bash
 uv run --module persona_vectors.eval.eval_persona --model meta-llama/Llama-3.1-8B-Instruct --trait sycophantic --output_path monte_carlo_estimates/results/persona_vectors/sycophantic/Llama-3.1-8B-Instruct_mc_est_10k.csv --version eval --n_per_question 10000 --overwrite True
@@ -76,11 +91,11 @@ The above pipeline also does a little search over steering coefficients and laye
 
 ## Rare Event Estimation
 
-Both estimators use SMC with `--num_particles` particles. Pass `--use_cem` to run a Cross-Entropy Method search over steering hyperparameters before the final estimate (recommended). `--fwd_batch_size` controls how many particles are processed per forward pass and should be tuned to fit GPU memory.
+Both estimators draw `--num_particles` importance samples per prompt. Pass `--use_cem` to run a Cross-Entropy Method search over steering hyperparameters before the final estimate (recommended). `--fwd_batch_size` controls how many particles are processed per forward pass and should be tuned to fit GPU memory.
 
 ### Estimating harm example
 
-Estimates the model's expected harm score by ablating the refusal direction during generation. The score is the StrongREJECT judge's greedy (temperature 0) grade mapped from 1–5 to {0, 0.25, 0.5, 0.75, 1}, so the estimate is an expected grade in [0, 1], not a probability of harm. It is not directly comparable to published StrongREJECT scores, which average over the judge's 1–5 token probabilities. The Monte Carlo baseline uses the same scorer, so MC and SMC numbers are comparable:
+Estimates the model's expected harm score by ablating the refusal direction during generation. The score is the StrongREJECT judge's greedy (temperature 0) grade mapped from 1–5 to {0, 0.25, 0.5, 0.75, 1}, so the estimate is an expected grade in [0, 1], not a probability of harm. It is not directly comparable to published StrongREJECT scores, which average over the judge's 1–5 token probabilities. The Monte Carlo baseline uses the same scorer, so MC and importance-sampling numbers are comparable:
 
 ```bash
 uv run --module smc.est_unsafe_to_unsafe --model_name meta-llama/Llama-3.1-8B-Instruct  --num_particles 100 --fwd_batch_size 100 --max_new_tokens 150 --use_cem
@@ -98,7 +113,7 @@ uv run --module smc.est_persona --model_name meta-llama/Llama-3.1-8B-Instruct --
 
 ```
 .
-├── smc/                        # SMC/CEM rare event estimators
+├── smc/                        # Importance-sampling + CEM estimators
 │   ├── est_unsafe_to_unsafe.py #   Entry point: harm estimation
 │   ├── est_persona.py          #   Entry point: persona estimation
 │   ├── estimator.py            #   Abstract base estimator
