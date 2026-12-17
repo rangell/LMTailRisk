@@ -45,13 +45,6 @@ async def call_model(
     return reasoning, content
 
 
-def estimate_tokens(messages: list[dict], tokenizer: AutoTokenizer) -> int:
-    tokens = tokenizer.apply_chat_template(
-        messages, tokenize=True, add_generation_prompt=True
-    )
-    return len(tokens)
-
-
 def extract_prompt_messages(conversation: list[dict]) -> list[dict]:
     """Return the system prompt (if any) and the first user turn."""
     messages = [{"role": m["role"], "content": m["content"]} for m in conversation]
@@ -96,6 +89,9 @@ def find_shards(data_dir: Path) -> list[Path]:
 
 
 def vllm_extra_args(max_model_len: int | None) -> list[str]:
+    # Omit the flag when unset; "--max-model-len None" makes vLLM exit at startup.
+    if max_model_len is None:
+        return []
     return [
         "--max-model-len",
         str(max_model_len),
@@ -117,12 +113,10 @@ def main():
         default=None,
         help="Shard indices or ranges to process (e.g. 0 1 2-5). Default: all.",
     )
-    parser.add_argument("--tensor-parallel-size", type=int, default=1)
     parser.add_argument("--max-model-len", type=int, default=None)
     parser.add_argument("--model", default="openai/gpt-oss-20b")
     parser.add_argument("--concurrency", type=int, default=512)
     parser.add_argument("--temperature", type=float, default=0.7)
-    parser.add_argument("--max-prompt-tokens", type=int, default=None)
     parser.add_argument(
         "--no-thinking",
         action="store_true",
