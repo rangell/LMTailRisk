@@ -95,6 +95,13 @@ def find_shards(data_dir: Path) -> list[Path]:
     return files
 
 
+def vllm_extra_args(max_model_len: int | None) -> list[str]:
+    return [
+        "--max-model-len",
+        str(max_model_len),
+    ]
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Generate responses for WildChat shards"
@@ -154,10 +161,7 @@ def main():
 
     with vllm_server(
         args.model,
-        extra_args=[
-            "--max-model-len",
-            str(args.max_model_len),
-        ],
+        extra_args=vllm_extra_args(args.max_model_len),
     ) as client:
         for shard_path in shard_paths:
             out_path = output_dir / shard_path.name
