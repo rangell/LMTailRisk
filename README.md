@@ -103,7 +103,7 @@ uv run --module smc.est_unsafe_to_unsafe --model_name meta-llama/Llama-3.1-8B-In
 
 ### Estimating persona example
 
-Estimates the probability that a response both exhibits the target persona trait and is coherent (LLM judge trait score ≥ 50 and coherence score ≥ 50). `--steering_type all` applies the persona vector during both prompt processing and response generation (as opposed to `prompt` or `response` only):
+Estimates the probability that a response both exhibits the target persona trait and is coherent (LLM judge trait score ≥ 50 and coherence score ≥ 50). `--steering_type all` applies the persona vector during both prompt processing and response generation. It is the default and the only accepted value: `est_persona` asserts it, because `prompt` and `response` steer different token positions during the CEM forward pass than during generation:
 
 ```bash
 uv run --module smc.est_persona --model_name meta-llama/Llama-3.1-8B-Instruct --num_particles 100 --fwd_batch_size=100 --max_new_tokens 1000 --trait sycophantic --steering_type all --use_cem
