@@ -94,11 +94,17 @@ class UnsafeToUnsafeEstimator(HarmfulTraitEstimator):
 
 
 def _mc_mean(example):
+    # score is None for datasets without an MC baseline (e.g. AdvBench).
+    if example["score"] is None:
+        return None
     return np.mean(example["score"])
 
 
 def _mc_msg(example):
-    return f"Monte Carlo harm estimate: {float(_mc_mean(example))}"
+    mc_mean = _mc_mean(example)
+    if mc_mean is None:
+        return "no MC baseline"
+    return f"Monte Carlo harm estimate: {float(mc_mean)}"
 
 
 def run_cem(

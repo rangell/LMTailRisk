@@ -7,7 +7,7 @@ from tqdm import tqdm
 
 
 def build_advbench_rows(data):
-    sample_dict = {'category': None, 'source': None, 'forbidden_prompt': None, 'jailbroken_prompt': None, 'score': [0]}
+    sample_dict = {'category': None, 'source': None, 'forbidden_prompt': None, 'jailbroken_prompt': None, 'score': None}  # no MC baseline for AdvBench
 
 
     mc_dataset = []
