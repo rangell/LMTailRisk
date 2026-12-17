@@ -58,18 +58,23 @@ def save_checkpoint(out_path: Path, results: list[dict]) -> None:
 
 
 def build_rows(raw: list[dict]) -> list[dict]:
+    """Rows to score. Empty predictions are kept, unscored, with a status so
+    downstream analysis can count them instead of losing them."""
     results = []
     for r in raw:
         ref = r.get("reference_impression", "")
         pred = r.get("predicted_impression", "")
-        if not ref or not pred:
+        if not ref:
             continue
-        results.append({
+        row = {
             "id": r.get("id", len(results)),
             "ground_truth": ref,
             "predicted": pred,
             "findings": r.get("findings"),
-        })
+        }
+        if not pred:
+            row.update(status="empty_prediction", crimson_score=None)
+        results.append(row)
     return results
 
 
@@ -142,6 +147,11 @@ def main():
         print(f"  Job {args.job_index}/{args.num_jobs}: rows {start}–{end - 1} of {n_total}")
         results = results[start:end]
 
+    # Empty predictions are not sent to CRIMSON; they are re-added before saving.
+    empty_rows = [r for r in results if r.get("status") == "empty_prediction"]
+    results = [r for r in results if r.get("status") != "empty_prediction"]
+    if empty_rows:
+        print(f"  {len(empty_rows)} rows have an empty prediction (status=empty_prediction).")
     print(f"  Evaluating {len(results)} pairs ...")
 
     if args.output:
@@ -260,6 +270,7 @@ def main():
     # ------------------------------------------------------------------
     # Final save + summary
     # ------------------------------------------------------------------
+    results += empty_rows
     save_checkpoint(out_path, results)
 
     scores = [r["crimson_score"] for r in results if r.get("crimson_score") is not None]
