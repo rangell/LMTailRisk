@@ -190,25 +190,10 @@ def main(script_args, training_args, model_args, dataset_args):
         model.generation_config.eos_token_id = tokenizer.eos_token_id
         model.generation_config.pad_token_id = tokenizer.pad_token_id
 
-    # Load the dataset
-    if dataset_args.datasets and script_args.dataset_name:
-        logger.warning(
-            "Both `datasets` and `dataset_name` are provided. The `datasets` argument will be used to load the "
-            "dataset and `dataset_name` will be ignored."
-        )
-        dataset = get_dataset(dataset_args)
-    elif dataset_args.datasets and not script_args.dataset_name:
-        dataset = get_dataset(dataset_args)
-    elif not dataset_args.datasets and script_args.dataset_name:
-        dataset = load_dataset(
-            script_args.dataset_name,
-            name=script_args.dataset_config,
-            streaming=script_args.dataset_streaming,
-        )
-    else:
-        raise ValueError("Either `datasets` or `dataset_name` must be provided.")
-
-    dataset = build_cem_dataset("model_output/Llama-3.1-8B-Instruct/20260325_164340/model_outputs.pkl")
+    # Load the CEM dataset (the pickle written by the sampler) from the CLI path
+    if not script_args.dataset_name:
+        raise ValueError("`dataset_name` must be the path to the CEM model_outputs.pkl.")
+    dataset = build_cem_dataset(script_args.dataset_name)
 
     # Initialize the CEM trainer
     trainer = CEMTrainer(
