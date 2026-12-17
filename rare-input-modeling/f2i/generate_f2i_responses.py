@@ -73,12 +73,16 @@ def load_model(model_id: str, cache_dir: str | None):
 
 
 def encode_prompts(tokenizer, texts: list[str]):
+    # The rendered chat template already contains <bos>; truncate from the left
+    # so long inputs keep the generation prompt at the end.
+    tokenizer.truncation_side = "left"
     return tokenizer(
         texts,
         return_tensors="pt",
         padding=True,
         truncation=True,
         max_length=2048,
+        add_special_tokens=False,
     )
 
 
