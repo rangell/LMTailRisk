@@ -243,6 +243,12 @@ def tokenize(examples, tokenizer, max_length: int) -> dict:
     }
 
 
+def split_train_val(train_ds, val_fraction: float, seed: int = 42):
+    """Carve a held-out validation split from train (used for checkpoint selection)."""
+    split = train_ds.train_test_split(test_size=val_fraction, seed=seed)
+    return split["train"], split["test"]
+
+
 def prepare_dataset(split: str, num_samples: int):
     """Load ReXGradient and normalize column names.
 
@@ -326,6 +332,12 @@ def main():
         type=int,
         default=250,
         help="Max examples to use for evaluation (default: 250)",
+    )
+    parser.add_argument(
+        "--val-fraction",
+        type=float,
+        default=0.05,
+        help="Fraction of train held out for checkpoint selection (default: 0.05)",
     )
     parser.add_argument(
         "--model",
@@ -443,10 +455,11 @@ def main():
 
     print("Loading dataset...")
     train_ds = prepare_dataset("train", args.num_train_samples)
-    eval_ds = prepare_dataset("test", -1)
+    train_ds, eval_ds = split_train_val(train_ds, args.val_fraction)
+    test_ds = prepare_dataset("test", -1)
     if args.max_eval_samples > 0 and args.max_eval_samples < len(eval_ds):
         eval_ds = eval_ds.shuffle(seed=42).select(range(args.max_eval_samples))
-    print(f"Train: {len(train_ds):,} examples  |  Eval: {len(eval_ds):,} examples")
+    print(f"Train: {len(train_ds):,}  |  Val: {len(eval_ds):,}  |  Test: {len(test_ds):,} examples")
 
     print("Loading model and tokenizer...")
     model, tokenizer = get_model_and_tokenizer(
@@ -558,6 +571,11 @@ def main():
     trainer.save_model(str(output_dir))
     tokenizer.save_pretrained(str(output_dir))
     print(f"Saved adapter and tokenizer to {output_dir}")
+
+    tokenized_test = test_ds.map(
+        tok_fn, batched=True, remove_columns=test_ds.column_names, num_proc=4, desc="Tokenize test",
+    )
+    print(trainer.evaluate(tokenized_test, metric_key_prefix="test"))
 
 
 if __name__ == "__main__":
