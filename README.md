@@ -42,7 +42,7 @@ This installs all dependencies. Everything except the tests needs CUDA GPUs.
 **Tests.** The unit tests in `tests/` run on CPU. Two of them (O1, O6) download Llama tokenizer and generation-config files, so they need the HF access described above. pytest isn't a project dependency, so run them with:
 
 ```bash
-uv run --with pytest pytest tests/
+uv run --with pytest python -m pytest tests/
 ```
 
 ## Download Monte Carlo Estimates
