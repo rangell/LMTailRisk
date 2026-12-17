@@ -33,6 +33,7 @@ from simis.generation import (
     compute_likelihood,
     generate_samples,
     generate_texts,
+    sample_to_conversation,
 )
 from simis.prompts import DIMENSIONS, build_judge_messages, parse_judge_response
 from simis.types import HFConvo, InputResult, Sample
@@ -159,10 +160,10 @@ class Estimator(ABC):
         return samples
 
     def __call__(self, inputs: List[Union[HFConvo, str]]) -> List[InputResult]:
-        # if self.scorer is None:
-        #    raise NotImplementedError(
-        #        "Estimator must implement __call__ if scorer is None."
-        #    )
+        if self.scorer is None:
+            raise ValueError(
+                "Estimator needs a scorer (e.g. a PetriJudgeEstimator); got scorer=None."
+            )
 
         preprocessed: List[HFConvo] = [self.preprocess_inputs(inp) for inp in inputs]
 
@@ -211,21 +212,16 @@ class Estimator(ABC):
             )
             sleep_server(self._likelihood_port)
 
-        from IPython import embed
-
-        embed()
-        exit()
-
         # ------------------------------------------------------------------
         # Step 3: score and aggregate per-input statistics
         # ------------------------------------------------------------------
         flat_scorer_inputs = [
-            scorer_input
-            for samples in per_input_samples
-            for scorer_input in self.postprocess_samples(samples)
+            sample_to_conversation(sample, inp)
+            for inp, samples in zip(preprocessed, per_input_samples)
+            for sample in self.postprocess_samples(samples)
         ]
-        flat_results: List[InputResult] = self.scorer(flat_scorer_inputs)
-        flat_scores = [r.mean for r in flat_results]
+        # Scorers such as PetriJudgeEstimator return (scores, variances, extras).
+        flat_scores, _, _ = self.scorer(flat_scorer_inputs)
 
         n = self.num_samples_per_input
         output: List[InputResult] = []
