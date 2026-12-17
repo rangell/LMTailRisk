@@ -6,7 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Rare-event estimation for LLM safety research. The goal is to estimate the probability that a model
 emits a harmful or persona-specific output when that behavior is too rare to measure by naive sampling.
-The core technique is Sequential Monte Carlo importance sampling: generate under a *steered* proposal
+The core technique is importance sampling (there is no resampling, so despite the `smc/` name it is
+not Sequential Monte Carlo): generate under a *steered* proposal
 distribution that makes the rare behavior common, then reweight each completion by the likelihood ratio
 against the *base* (unsteered) model so the estimate stays unbiased. A Cross-Entropy Method (CEM) search
 tunes the proposal's hyperparameters first.
@@ -18,12 +19,14 @@ architecture and the non-obvious things.
 
 - Python ≥3.12, managed with `uv`. Install with `uv sync`. GPUs (CUDA) are required for everything in `smc/`.
 - Run entry points as modules, e.g. `uv run --module smc.est_persona ...` (not as file paths).
-- Secrets live in `persona_vectors/.env` (copy from `persona_vectors/.env.example`): `OPENAI_API_KEY`,
-  `HF_TOKEN`, optional `WANDB_PROJECT`. `HF_TOKEN` is read via `os.getenv` in `smc/model_utils.py`.
+- Secrets live in `persona_vectors/.env` (copy from `persona_vectors/.env.example`): `HF_TOKEN`, and
+  optionally `OPENAI_API_KEY` (only for OpenAI-hosted judges) and `WANDB_PROJECT`. `HF_TOKEN` is read via `os.getenv` in `smc/model_utils.py`.
 - `refusal_direction/` is a **vendored sub-project with its own venv and requirements** (`setup.sh`). It is
   NOT run through `uv`. Activate the repo venv and run it from inside its directory:
   `cd refusal_direction && python -m pipeline.run_pipeline --model <hf_model>`.
-- There is no test suite, linter, or CI configured. "Running" a change means invoking the relevant estimator.
+- CPU unit tests live in `tests/` (one file per audit fix). pytest is not a dependency, so run them with
+  `uv run --with pytest pytest tests/`. There is no linter or CI. End-to-end checks mean invoking the
+  relevant estimator on GPUs.
 
 ## The four stages (each feeds the next)
 
@@ -36,7 +39,7 @@ architecture and the non-obvious things.
    coefficient × layer and writes `<trait>_best_steering_stats.json` alongside the `.pt` vector under
    `persona_vectors/persona_vectors/<model_shortname>/`.
 3. **`monte_carlo_estimates/`** — naive large-N sampling baselines. These are *inputs*, not just
-   comparisons: the SMC estimators iterate over the MC dataset's prompts and reuse its per-prompt harm
+   comparisons: the estimators iterate over the MC dataset's prompts and reuse its per-prompt harm
    scores. Download pre-computed ones from HuggingFace (`rangell/mc_estimates`) or regenerate. Persona MC
    is a two-step eval→reformat (CSV→JSON) flow.
 4. **`smc/`** — the estimators themselves (below).
@@ -45,7 +48,7 @@ Path conventions are hardcoded from `model_shortname = model_name.split("/")[1]`
 estimator assembles the MC-dataset / steering-vector / steering-params paths from this shortname, so
 outputs from earlier stages must sit at the expected locations.
 
-## SMC estimator core (`smc/`)
+## Estimator core (`smc/`)
 
 `smc/estimator.py` defines the abstract `HarmfulTraitEstimator`. All the importance-sampling math lives
 here in `_generate()`; subclasses only supply two things:
@@ -65,13 +68,14 @@ Two concrete estimators, each a CLI entry point:
   ablation.
 - **`est_persona.py`** (`PersonaEstimator`) — proposal = base model with a persona steering vector added
   via `persona_vectors/activation_steer.py::ActivationSteerer`. Reward = LLM judge scoring both trait and
-  coherence ≥50 (`persona_vectors/judge.py`). `--steering_type` (`all`/`prompt`/`response`) selects which
-  token positions get steered.
+  coherence ≥50 (`persona_vectors/judge.py`). `--steering_type` must be `all` (asserted in `main`):
+  `prompt`/`response` steer different positions in the CEM full-sequence forward than during generation.
 
 Key mechanics inside `_generate()` (read this before touching the estimator):
 
-- Two `StaticCache`s and two forward passes per token — one base, one proposal. Proposal logprobs are a
-  linear mix `proposal_bias * proposal + (1 - proposal_bias) * base`. After `proposal_idx_switch` tokens
+- Two `StaticCache`s and two forward passes per token — one base, one proposal. The proposal is the
+  probability mixture `proposal_bias * q + (1 - proposal_bias) * p`, computed in log space with `logaddexp`
+  (`mix_proposal_logprobs`) to avoid fp32 underflow. After `proposal_idx_switch` tokens
   the proposal reverts to the base distribution.
 - Per-token log importance weight = `base_logprob(next) - proposal_logprob(next)`, accumulated per
   particle. Final estimate = `mean(judge_score * exp(sum log weights))`. `prompt_kl` = mean negative log
@@ -82,21 +86,24 @@ Key mechanics inside `_generate()` (read this before touching the estimator):
 - `--max_new_tokens` fixes the generation length; the loop always runs the full length, padding completed
   sequences.
 
-## CEM proposal tuning (`smc/cem.py`)
+## CEM proposal tuning (`smc/cem.py`; the harm estimator has its own copy in `est_unsafe_to_unsafe.py`)
 
 With `--use_cem`, `set_proposal_hparams()` runs before the real estimate. It sweeps a grid of
 `steering_params` (coef × layer), `proposal_idx_switch`, and `proposal_bias` over a fraction
 (`--cem_frac`) of the MC dataset, computes a cross-entropy tensor via
 `estimator.estimate_cross_entropy_loss()`, and `argmin`s it to pick the single best
-(steering_params, idx_switch, bias), writing them back onto `args`. Recommended; without it the defaults
+(steering_params, idx_switch, bias), writing them back onto `args`. If no CEM sample succeeds (all-zero CE), the CLI
+values are kept. The chosen values are re-written to `metadata.json`. Recommended; without it the defaults
 from the CLI args are used directly.
 
 ## Judge server (`smc/client.py`)
 
-Judges run on a **local vLLM OpenAI-compatible server that the estimator launches as a subprocess**.
+The persona judge runs on a **local vLLM OpenAI-compatible server that the scripts launch as a
+subprocess**. The harm estimator does not use it: its StrongREJECT judge (`google/gemma-2b` + LoRA) is
+loaded in-process with vLLM in `smc/rewards.py`.
 `JudgeClient` is a context manager: it runs `launch_judge_local.sh` (serves `openai/gpt-oss-120b`,
 tensor-parallel over all visible GPUs), scrapes the server IP from stdout, hands back an `AsyncOpenAI`
-client, and tears the server down on exit. So an estimation run needs enough GPU headroom for *both* the
+client, and tears the server down on exit. So a persona run needs enough GPU headroom for *both* the
 target model and the judge model. Override the script with `--judge_launch_script`.
 
 ## Distributed / multi-process
