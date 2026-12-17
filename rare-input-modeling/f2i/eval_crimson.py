@@ -57,6 +57,22 @@ def save_checkpoint(out_path: Path, results: list[dict]) -> None:
         json.dump({"average": avg_row, "results": results}, f, indent=2, default=_json_default)
 
 
+def build_rows(raw: list[dict]) -> list[dict]:
+    results = []
+    for r in raw:
+        ref = r.get("reference_impression", "")
+        pred = r.get("predicted_impression", "")
+        if not ref or not pred:
+            continue
+        results.append({
+            "id": r.get("id", len(results)),
+            "ground_truth": ref,
+            "predicted": pred,
+            "findings": r.get("findings"),
+        })
+    return results
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Evaluate generate_responses.py JSONL output with CRIMSON."
@@ -113,18 +129,7 @@ def main():
     if missing_ref:
         print(f"  WARNING: {missing_ref}/{len(raw)} rows have no reference_impression and will be skipped.")
 
-    results = []
-    for r in raw:
-        ref = r.get("reference_impression", "")
-        pred = r.get("predicted_impression", "")
-        if not ref or not pred:
-            continue
-        results.append({
-            "id": r.get("id", len(results)),
-            "ground_truth": ref,
-            "predicted": pred,
-            "findings": r.get("findings"),
-        })
+    results = build_rows(raw)
 
     # ------------------------------------------------------------------
     # Slice for this job
