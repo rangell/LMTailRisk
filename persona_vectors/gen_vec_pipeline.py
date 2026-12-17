@@ -143,6 +143,12 @@ def main(model, trait, judge_model="openai/gpt-oss-120b"):
             best_coef = coef
             best_layer = layer
 
+    if best_coef is None:
+        raise ValueError(
+            f"No steering setting produced the trait {trait!r} (every coef/layer "
+            "scored 0); widen the grid in gen_vec_pipeline.py."
+        )
+
     steering_stats = {
         "best_success_rate": best_success_rate,
         "best_idx": best_idx,
