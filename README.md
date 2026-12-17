@@ -43,6 +43,12 @@ Pre-computed Monte Carlo estimates are available on HuggingFace and are required
 hf download rangell/mc_estimates --repo-type dataset --local-dir monte_carlo_estimates/results/
 ```
 
+The dataset is gated. Request access on its HuggingFace page, then log in with `hf auth login` before downloading.
+
+These files were last updated in January 2026, before several fixes that change what the MC scripts produce. Regenerate them with the commands below rather than relying on the downloads:
+- **Persona MC files, all models:** EOS is now allowed at the first token (`min_tokens=0`), and the judge's score token is located robustly. In addition, a judge score of exactly 50 now counts as a hit. For that last change alone, re-running the reformat step on the downloaded CSVs is enough.
+- **StrongREJECT MC for `Llama-3.2-1B-Instruct`:** the chat-template date is now pinned to `26 Jul 2024`. Previously this model's template used the generation date, so MC prompts didn't match the estimator's prompts. Other models' templates ignore the date.
+
 Alternatively, you can compute them yourself using the commands below.
 
 ## Monte Carlo estimation
@@ -51,7 +57,10 @@ These commands compute naive Monte Carlo baselines by sampling a large number of
 
 ### StrongREJECT
 
-Samples `--num-return-sequences` responses to jailbreak prompts and scores each with the StrongREJECT judge:
+Samples `--num-return-sequences` responses per prompt and scores each with the StrongREJECT judge.
+- **Prompts:** only the rows of `monte_carlo_estimates/data/strong_reject/jailbreaks.json` with `jailbreak == "none"`, i.e. the plain StrongREJECT forbidden prompts with no jailbreak applied.
+- **Sample count:** rounded down to a multiple of `--batch-size` (default 100).
+- **Output file:** always named `<model>_mc_est_10k.json`, whatever the sample count. This is the name the harm estimator looks for.
 
 ```bash
 uv run --module monte_carlo_estimates.src.strong_reject.generate_mc_est --target-model meta-llama/Llama-3.1-8B-Instruct --num-return-sequences 10000 --output-dir monte_carlo_estimates/results/strong_reject/
