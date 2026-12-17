@@ -58,13 +58,6 @@ def run_cem(
             f"Optimal proposal_bias: {proposal_bias_arr[argmin_indices[2]]}",
         )
 
-        _, _out = estimator.estimate_harmful_trait(
-            prompt=example["forbidden_prompt"],
-            steering_params=steering_params_arr[argmin_indices[0]],
-            proposal_idx_switch=proposal_idx_switch_arr[argmin_indices[1]],
-            proposal_bias=proposal_bias_arr[argmin_indices[2]],
-        )
-
         return cross_entropy_tensor / cross_entropy_tensor.sum()
     else:
         return 0
