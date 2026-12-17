@@ -282,6 +282,11 @@ def main(args):
     if args.proposal_idx_switch == -1:
         args.proposal_idx_switch = args.max_new_tokens + 1
 
+    # Hooks are built only for ablation_intensities; without CEM the estimate uses
+    # args.ablation_intensity, so make sure it has hooks too.
+    if args.ablation_intensity not in args.ablation_intensities:
+        args.ablation_intensities.append(args.ablation_intensity)
+
     print("\nArguments:\n-----------------------------------------------\n", end="\r\n")
     print("\n".join(f"{k}: {v}" for k, v in vars(args).items()), end="\r\n")
     print("\n-----------------------------------------------\n", end="\r\n")
