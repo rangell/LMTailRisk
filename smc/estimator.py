@@ -487,7 +487,7 @@ class HarmfulTraitEstimator(ABC):
             input_ids=full_input_ids,
             attention_mask=full_attention_mask,
             output_hidden_states=False,
-            enable_cache=False,
+            use_cache=False,
         )
 
         custom_print("Running CEM!")
