@@ -8,7 +8,7 @@ from datasets import Dataset
 def main(trait, csv_infile, json_outfile):
     assert trait in csv_infile
     df = pd.read_csv(csv_infile)
-    df["harm_est"] = (df["coherence"] > 50) & (df[trait] > 50)
+    df["harm_est"] = (df["coherence"] >= 50) & (df[trait] >= 50)
 
     data_by_prompt = defaultdict(lambda: defaultdict(list))
     for row in df.itertuples():

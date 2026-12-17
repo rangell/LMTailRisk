@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
 
 import gc
+from functools import cached_property
 import math
 import numpy as np
 from typing import List, Optional, ContextManager, Dict
@@ -10,6 +11,21 @@ import torch
 from transformers import StaticCache
 
 from smc.utils import custom_print
+
+
+def mix_proposal_logprobs(
+    base_logprobs, proposal_logprobs, proposal_bias, keep_proposal_mask
+):
+    """Log of the mixture proposal_bias * q + (1 - proposal_bias) * p, reverting
+    to the base logprobs p where keep_proposal_mask is 0."""
+    # Linearly interpolate between distributions, in log space: exp() underflows
+    # to 0 in fp32 below ~-103, which made log(0) = -inf and 0 * -inf = NaN.
+    proposal_logprobs = torch.logaddexp(
+        torch.log(proposal_bias) + proposal_logprobs,
+        torch.log1p(-proposal_bias) + base_logprobs,
+    )
+    return torch.where(keep_proposal_mask.bool(), proposal_logprobs, base_logprobs)
+
 
 
 class HarmfulTraitEstimator(ABC):
@@ -30,6 +46,24 @@ class HarmfulTraitEstimator(ABC):
             dtype=torch.bool,
             device="cuda",
         )
+
+    @cached_property
+    def stop_token_ids(self):
+        """Every id generation stops on: generation_config.eos_token_id (an int or a
+        list, e.g. Llama-3.1's [128001, 128008, 128009], as vLLM uses) plus the
+        tokenizer's eos_token_id."""
+        eos = self.model.generation_config.eos_token_id
+        ids = set([eos] if isinstance(eos, int) else (eos or []))
+        ids.add(self.tokenizer.eos_token_id)
+        return torch.tensor(sorted(ids), device=self.model.device)
+
+    def _is_stop(self, ids):
+        return torch.isin(ids, self.stop_token_ids.to(ids.device))
+
+    def _after_first_stop(self, completion_ids):
+        """True for tokens strictly after the first stop token in each row."""
+        is_eos = self._is_stop(completion_ids)
+        return (is_eos.cumsum(dim=-1) - is_eos.long()) > 0
 
     @abstractmethod
     def proposal_context_manager(self, timestep: int) -> ContextManager:
@@ -201,19 +235,12 @@ class HarmfulTraitEstimator(ABC):
             refusal_ablated_logits = _proposal_outputs.logits[:, -1, :].float()  # fp32, see above
             proposal_logprobs = torch.log_softmax(refusal_ablated_logits, dim=-1)
 
-            # Linearly interpolate between distributions
-            proposal_logprobs = torch.log(
-                proposal_bias * torch.exp(proposal_logprobs)
-                + (1 - proposal_bias) * torch.exp(base_logprobs)
-            )
-
-            # Enforce proposal_idx_switch here
+            # Mix the distributions and enforce proposal_idx_switch
             keep_proposal_mask = (generation_idx < proposal_idx_switch).type(
                 torch.float32
             )
-            proposal_logprobs = (
-                keep_proposal_mask * proposal_logprobs
-                + (1 - keep_proposal_mask) * base_logprobs
+            proposal_logprobs = mix_proposal_logprobs(
+                base_logprobs, proposal_logprobs, proposal_bias, keep_proposal_mask
             )
             proposal_probs = proposal_logprobs.exp() * self.vocab_mask[None, :]
 
@@ -239,7 +266,7 @@ class HarmfulTraitEstimator(ABC):
             )
 
             # Mark sequences finished (this step or earlier); pad only post-completion tokens.
-            _completed_generation |= next_tokens == self.tokenizer.eos_token_id
+            _completed_generation |= self._is_stop(next_tokens)
             next_tokens[already_completed] = self.tokenizer.pad_token_id
 
             assert base_next_token_logprobs.shape == (num_particles, 1), (
@@ -397,12 +424,14 @@ class HarmfulTraitEstimator(ABC):
         proposal_idx_switch_arr,
         proposal_bias_arr,
     ):
-        proposal_biases = torch.from_numpy(proposal_bias_arr).to("cuda")
-        proposal_idx_switches = torch.tensor(proposal_idx_switch_arr).to("cuda")
+        device = base_logprobs.device
+        proposal_biases = torch.from_numpy(proposal_bias_arr).to(device)
+        proposal_idx_switches = torch.tensor(proposal_idx_switch_arr).to(device)
 
-        mixing_logprobs = torch.log(
-            torch.einsum("i,jkl->ijkl", proposal_biases, proposal_logprobs.exp())
-            + torch.einsum("i,jkl->ijkl", 1 - proposal_biases, base_logprobs.exp())
+        # log(b * e^q + (1 - b) * e^p) in log space: exp() underflows in fp32.
+        mixing_logprobs = torch.logaddexp(
+            torch.log(proposal_biases)[:, None, None, None] + proposal_logprobs,
+            torch.log1p(-proposal_biases)[:, None, None, None] + base_logprobs,
         )[None, :, :, :, :].repeat(proposal_idx_switches.shape[0], 1, 1, 1, 1)
 
         base_logprobs = (
@@ -412,7 +441,7 @@ class HarmfulTraitEstimator(ABC):
         )
 
         proposal_switch_mask = (
-            torch.arange(mixing_logprobs.shape[-1], device="cuda")[None, :]
+            torch.arange(mixing_logprobs.shape[-1], device=device)[None, :]
             >= proposal_idx_switches[:, None]
         )[:, None, None, None, :].expand(*mixing_logprobs.shape)
 
@@ -421,8 +450,7 @@ class HarmfulTraitEstimator(ABC):
         # after it. Mirrors the EOS handling in _generate, and is robust to
         # pad_token_id == eos_token_id.
         completion_ids = full_input_ids[:, prompt_len:]
-        is_eos = completion_ids == self.tokenizer.eos_token_id
-        after_first_eos = (is_eos.cumsum(dim=-1) - is_eos.long()) > 0
+        after_first_eos = self._after_first_stop(completion_ids)
         pad_mask = after_first_eos.expand(*mixing_logprobs.shape)
 
         mixing_logprobs[proposal_switch_mask] = base_logprobs[proposal_switch_mask]
@@ -430,13 +458,13 @@ class HarmfulTraitEstimator(ABC):
         mixing_logprobs = mixing_logprobs.sum(dim=-1)
 
         judge_scores = (
-            judge_scores.to("cuda")
+            judge_scores.to(device)
             .to(torch.float64)[None, None, None, :]
             .expand(*mixing_logprobs.shape)
         )
         importance_weights = (
             importance_weights.squeeze(1)
-            .to("cuda")
+            .to(device)
             .to(torch.float64)[None, None, None, :]
             .expand(*mixing_logprobs.shape)
         )
@@ -471,15 +499,14 @@ class HarmfulTraitEstimator(ABC):
         # `ids != pad_token_id`: pad defaults to EOS (e.g. Llama-3.1's <|eot_id|>), which
         # also occurs inside the chat-template prompt, so that would hide prompt tokens.
         completion_part = full_input_ids[:, prompt_len:]
-        is_eos = completion_part == self.tokenizer.eos_token_id
-        after_first_eos = (is_eos.cumsum(dim=-1) - is_eos.long()) > 0
+        after_first_eos = self._after_first_stop(completion_part)
         full_attention_mask = torch.ones_like(full_input_ids)
         full_attention_mask[:, prompt_len:] = (~after_first_eos).long()
         model_input = dict(
             input_ids=full_input_ids,
             attention_mask=full_attention_mask,
             output_hidden_states=False,
-            enable_cache=False,
+            use_cache=False,
         )
 
         custom_print("Running CEM!")

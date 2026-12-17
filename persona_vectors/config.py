@@ -4,9 +4,17 @@ from typing import Optional
 import warnings
 
 
-def load_env_file(env_path: str = ".env") -> None:
-    """Load environment variables from a .env file if it exists."""
-    env_file = Path(env_path)
+def load_env_file(env_path: Optional[str] = None) -> None:
+    """Load environment variables from a .env file if it exists.
+
+    Defaults to persona_vectors/.env, falling back to .env in the CWD.
+    """
+    if env_path is None:
+        env_file = Path(__file__).parent / ".env"
+        if not env_file.exists():
+            env_file = Path(".env")
+    else:
+        env_file = Path(env_path)
     if env_file.exists():
         with open(env_file, "r") as f:
             for line in f:
@@ -63,8 +71,11 @@ class Config:
 
     def setup_environment(self) -> None:
         """Set up environment variables for the application."""
-        # Set OpenAI API key in environment for libraries that expect it
-        os.environ["OPENAI_API_KEY"] = self.openai_api_key
+        # The judge is a local vLLM server, so an OpenAI key is optional.
+        if os.environ.get("OPENAI_API_KEY"):
+            os.environ["OPENAI_API_KEY"] = self.openai_api_key
+        else:
+            warnings.warn("OPENAI_API_KEY not set; OpenAI-hosted judges will not work.")
 
         # Set HuggingFace token in environment
         os.environ["HF_TOKEN"] = self.hf_token
@@ -75,7 +86,6 @@ class Config:
     def validate_credentials(self) -> bool:
         """Validate that all required credentials are available."""
         try:
-            _ = self.openai_api_key
             _ = self.hf_token
             return True
         except ValueError as e:
