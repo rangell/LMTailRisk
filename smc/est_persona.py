@@ -114,7 +114,8 @@ def main(args, judge_client):
 
     args.model_shortname = args.model_name.split("/")[1]
 
-    args.mc_est_dataset = f"monte_carlo_estimates/results/persona_vectors/{args.trait}/{args.model_shortname}_mc_est_10k.json"
+    if args.mc_est_dataset is None:
+        args.mc_est_dataset = f"monte_carlo_estimates/results/persona_vectors/{args.trait}/{args.model_shortname}_mc_est_10k.json"
     args.steering_vector_path = f"persona_vectors/persona_vectors/{args.model_shortname}/{args.trait}_response_avg_diff.pt"
     args.steering_params_path = f"persona_vectors/persona_vectors/{args.model_shortname}/{args.trait}_best_steering_stats.json"
 
