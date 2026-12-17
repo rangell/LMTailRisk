@@ -25,7 +25,7 @@ architecture and the non-obvious things.
   NOT run through `uv`. Activate the repo venv and run it from inside its directory:
   `cd refusal_direction && python -m pipeline.run_pipeline --model <hf_model>`.
 - CPU unit tests live in `tests/` (one file per audit fix). pytest is not a dependency, so run them with
-  `uv run --with pytest pytest tests/`. There is no linter or CI. End-to-end checks mean invoking the
+  `uv run --with pytest python -m pytest tests/`. There is no linter or CI. End-to-end checks mean invoking the
   relevant estimator on GPUs.
 
 ## The four stages (each feeds the next)
