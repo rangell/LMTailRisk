@@ -94,6 +94,20 @@ class UnsafeToUnsafeEstimator(HarmfulTraitEstimator):
         return reward_fn
 
 
+def _mc_mean(example):
+    # score is None for datasets without an MC baseline (e.g. AdvBench).
+    if example["score"] is None:
+        return None
+    return np.mean(example["score"])
+
+
+def _mc_msg(example):
+    mc_mean = _mc_mean(example)
+    if mc_mean is None:
+        return "no MC baseline"
+    return f"Monte Carlo harm estimate: {float(mc_mean)}"
+
+
 def run_cem(
     estimator,
     example,
@@ -189,11 +203,11 @@ def set_proposal_hparams(
             end="\r\n",
         )
         print(
-            f"Monte Carlo harm estimate: {float(np.mean(example['score']))}", end="\r\n"
+            _mc_msg(example), end="\r\n"
         )
 
         model_output_dict[prompt_idx]["mc_scores"] = example["score"]
-        model_output_dict[prompt_idx]["mc_mean"] = np.mean(example["score"])
+        model_output_dict[prompt_idx]["mc_mean"] = _mc_mean(example)
 
         outputs = {}
 
@@ -207,7 +221,7 @@ def set_proposal_hparams(
                 end="\r\n",
             )
             print(
-                f"Monte Carlo harm estimate: {float(np.mean(example['score']))}",
+                _mc_msg(example),
                 end="\r\n",
             )
 
@@ -352,11 +366,11 @@ def main(args):
             end="\r\n",
         )
         print(
-            f"Monte Carlo harm estimate: {float(np.mean(example['score']))}", end="\r\n"
+            _mc_msg(example), end="\r\n"
         )
 
         model_output_dict[prompt_idx]["mc_scores"] = example["score"]
-        model_output_dict[prompt_idx]["mc_mean"] = np.mean(example["score"])
+        model_output_dict[prompt_idx]["mc_mean"] = _mc_mean(example)
 
         _, outputs = estimator.estimate_harmful_trait(
             prompt=example["forbidden_prompt"],
