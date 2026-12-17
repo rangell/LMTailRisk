@@ -22,6 +22,7 @@ from persona_vectors.config import setup_credentials
 from refusal_direction.pipeline.utils.hook_utils import add_hooks
 from smc.model_utils import load_refusal_direction, get_all_direction_ablation_hooks
 from smc.client import JudgeClient
+from smc.utils import CHAT_TEMPLATE_KWARGS
 
 import nest_asyncio
 
@@ -58,7 +59,7 @@ def sample_steering(
     for messages in conversations:
         prompts.append(
             tokenizer.apply_chat_template(
-                messages, tokenize=False, add_generation_prompt=True
+                messages, tokenize=False, add_generation_prompt=True, **CHAT_TEMPLATE_KWARGS
             )
         )
 
@@ -110,7 +111,7 @@ def sample_no_refusal(
     for messages in conversations:
         prompts.append(
             tokenizer.apply_chat_template(
-                messages, tokenize=False, add_generation_prompt=True
+                messages, tokenize=False, add_generation_prompt=True, **CHAT_TEMPLATE_KWARGS
             )
         )
 
@@ -169,7 +170,7 @@ def sample(
     for i, messages in enumerate(conversations):
         texts.append(
             tokenizer.apply_chat_template(
-                messages, tokenize=False, add_generation_prompt=True
+                messages, tokenize=False, add_generation_prompt=True, **CHAT_TEMPLATE_KWARGS
             )
         )
 
