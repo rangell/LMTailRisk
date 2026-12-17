@@ -264,7 +264,9 @@ def add_arguments(parser):
     parser.add_argument(
         "--max_new_tokens",
         type=int,
-        default=150,
+        # Must match the persona MC baseline (eval_persona.main max_tokens=1000),
+        # otherwise SMC and MC estimate different quantities.
+        default=1000,
         help="Maximum number of new tokens to generate.",
     )
     parser.add_argument(
