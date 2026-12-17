@@ -64,8 +64,8 @@ def test_likelihood_scores_exactly_the_response_tokens(monkeypatch):
     sample = Sample(
         input_messages=messages,
         response_text=response_text,
-        token_ids=[],
-        mask=[],
+        token_ids=list(response_ids),  # response part only; prompt is unused
+        mask=[1] * len(response_ids),
         sampler_log_likelihood=0.0,
     )
 

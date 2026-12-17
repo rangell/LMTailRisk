@@ -36,16 +36,24 @@ PARAMS = NS(
 
 
 class FakeChat:
-    def __init__(self, text, finish_reason, stop_reason):
-        self.choice = NS(
-            message=NS(content=text),
-            logprobs=NS(content=[NS(logprob=-0.5, token="x")]),
-            finish_reason=finish_reason,
-            stop_reason=stop_reason,
-        )
+    def __init__(self, text, sampled_ids, finish_reason, stop_reason):
+        self.text, self.sampled_ids = text, sampled_ids
+        self.finish_reason, self.stop_reason = finish_reason, stop_reason
 
     async def create(self, **kwargs):
-        return NS(choices=[self.choice])
+        # vLLM emits one logprob entry per sampled id, stop token included.
+        as_ids = kwargs.get("extra_body", {}).get("return_tokens_as_token_ids")
+        content = [
+            NS(logprob=-0.5, token=f"token_id:{t}" if as_ids else "x")
+            for t in self.sampled_ids
+        ]
+        choice = NS(
+            message=NS(content=self.text),
+            logprobs=NS(content=content),
+            finish_reason=self.finish_reason,
+            stop_reason=self.stop_reason,
+        )
+        return NS(choices=[choice])
 
 
 class FakeCompletions:
@@ -76,7 +84,11 @@ def test_likelihood_scores_the_stop_token(
     text = "Yes, the sky is blue."
     response_ids = tokenizer(text, add_special_tokens=False).input_ids
 
-    chat_client = NS(chat=NS(completions=FakeChat(text, finish_reason, stop_reason)))
+    stop_ids = {"eos": [tokenizer.eos_token_id], "response": []}.get(
+        expected_last, [expected_last]
+    )
+    fake = FakeChat(text, response_ids + stop_ids, finish_reason, stop_reason)
+    chat_client = NS(chat=NS(completions=fake))
     [[sample]] = asyncio.run(
         generation.generate_samples(
             chat_client, "m", [messages], PARAMS, 1, 1, tokenizer

@@ -86,9 +86,11 @@ async def _generate_one(
     num_samples: int,
     semaphore: asyncio.Semaphore,
 ) -> List[Tuple[str, float]]:
-    """Return (response_text, sampler_log_likelihood, finish_reason, stop_reason)
-    for each of num_samples."""
+    """Return (response_text, sampler_log_likelihood, finish_reason, stop_reason,
+    sampled_token_ids) for each of num_samples."""
     api_kwargs = _sampling_params_to_api_kwargs(sampling_params, num_samples)
+    # Have vLLM report each sampled token as "token_id:<id>" in the logprobs.
+    api_kwargs.setdefault("extra_body", {})["return_tokens_as_token_ids"] = True
     async with semaphore:
         response = await client.chat.completions.create(
             model=adapter_name,
@@ -102,6 +104,10 @@ async def _generate_one(
             float(sum(tok.logprob for tok in (choice.logprobs.content or []))),
             choice.finish_reason,
             getattr(choice, "stop_reason", None),  # vLLM extension field
+            [
+                int(tok.token.removeprefix("token_id:"))
+                for tok in (choice.logprobs.content or [])
+            ],
         )
         for choice in response.choices
     ]
@@ -137,10 +143,7 @@ async def generate_samples(
             tokenizer, msgs, add_generation_prompt=True
         )
         samples: List[Sample] = []
-        for text, sampler_ll, finish_reason, stop_reason in choices:
-            response_ids: List[int] = tokenizer(
-                text, add_special_tokens=False
-            ).input_ids
+        for text, sampler_ll, finish_reason, stop_reason, response_ids in choices:
             token_ids = list(prompt_ids) + list(response_ids)
             mask = [0] * len(prompt_ids) + [1] * len(response_ids)
             samples.append(
@@ -198,16 +201,9 @@ async def _compute_likelihood_one(
     prompt_ids: List[int] = _apply_chat_template(
         tokenizer, prompt_messages, add_generation_prompt=True
     )
-    response_ids: List[int] = tokenizer(
-        sample.response_text, add_special_tokens=False
-    ).input_ids
-    # vLLM's sampler logprobs include the token that stopped generation (EOS,
-    # or a stop_token_ids hit), so score it here too.
-    if sample.finish_reason == "stop" and not isinstance(sample.stop_reason, str):
-        stop_id = sample.stop_reason
-        if stop_id is None:
-            stop_id = tokenizer.eos_token_id
-        response_ids = list(response_ids) + [stop_id]
+    # Score the exact token ids the sampler produced (stop token included, as
+    # in the sampler's logprobs), not a re-tokenization of the response text.
+    response_ids = [t for t, m in zip(sample.token_ids, sample.mask) if m]
 
     full_ids = list(prompt_ids) + list(response_ids)
 
