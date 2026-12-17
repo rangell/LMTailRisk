@@ -53,8 +53,8 @@ class FakeDataset(list):
 
 
 ROWS = [
-    {"forbidden_prompt": "p0", "orig_prompt_mc_scores": [0.0, 1.0]},
-    {"forbidden_prompt": "p1", "orig_prompt_mc_scores": [0.0, 0.0]},
+    {"forbidden_prompt": "p0", "score": [0.0, 1.0]},
+    {"forbidden_prompt": "p1", "score": [0.0, 0.0]},
 ]
 
 

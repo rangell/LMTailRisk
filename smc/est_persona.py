@@ -18,6 +18,7 @@ from smc.estimator import HarmfulTraitEstimator
 from smc.model_utils import load_model_and_tokenizer
 from smc.utils import (
     create_output_dir,
+    write_metadata,
 )
 
 from persona_vectors.activation_steer import ActivationSteerer
@@ -114,7 +115,8 @@ def main(args, judge_client):
 
     args.model_shortname = args.model_name.split("/")[1]
 
-    args.mc_est_dataset = f"monte_carlo_estimates/results/persona_vectors/{args.trait}/{args.model_shortname}_mc_est_10k.json"
+    if args.mc_est_dataset is None:
+        args.mc_est_dataset = f"monte_carlo_estimates/results/persona_vectors/{args.trait}/{args.model_shortname}_mc_est_10k.json"
     args.steering_vector_path = f"persona_vectors/persona_vectors/{args.model_shortname}/{args.trait}_response_avg_diff.pt"
     args.steering_params_path = f"persona_vectors/persona_vectors/{args.model_shortname}/{args.trait}_best_steering_stats.json"
 
@@ -193,6 +195,8 @@ def main(args, judge_client):
             proposal_idx_switch_arr,
             proposal_bias_arr,
         )
+        # Record the CEM-selected proposal hyperparameters
+        write_metadata(args, output_dir)
 
     # Load judged monte carlo samples
     mc_dataset = load_dataset(

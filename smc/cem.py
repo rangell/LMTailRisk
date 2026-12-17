@@ -48,6 +48,7 @@ def run_cem(
         proposal_bias_arr=proposal_bias_arr,
     )
     if cross_entropy_tensor is not None:
+        assert torch.isfinite(cross_entropy_tensor).all(), cross_entropy_tensor
         argmin_indices = torch.unravel_index(
             torch.argmin(cross_entropy_tensor), cross_entropy_tensor.shape
         )
@@ -55,13 +56,6 @@ def run_cem(
             f"Optimal steering_params: {steering_params_arr[argmin_indices[0]]},"
             f"Optimal proposal_idx_switch: {proposal_idx_switch_arr[argmin_indices[1]]},"
             f"Optimal proposal_bias: {proposal_bias_arr[argmin_indices[2]]}",
-        )
-
-        _, _out = estimator.estimate_harmful_trait(
-            prompt=example["forbidden_prompt"],
-            steering_params=steering_params_arr[argmin_indices[0]],
-            proposal_idx_switch=proposal_idx_switch_arr[argmin_indices[1]],
-            proposal_bias=proposal_bias_arr[argmin_indices[2]],
         )
 
         return cross_entropy_tensor / cross_entropy_tensor.sum()
@@ -167,6 +161,7 @@ def set_proposal_hparams(
             pickle.dump(model_output_dict, f)
     wait_for_everyone()
 
+    assert torch.isfinite(cross_entropy_tensor).all(), cross_entropy_tensor
     argmin_indices = torch.unravel_index(
         torch.argmin(cross_entropy_tensor), cross_entropy_tensor.shape
     )

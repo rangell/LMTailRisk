@@ -153,7 +153,7 @@ def sample(
     top_p=1,
     max_tokens=1000,
     temperature=1,
-    min_tokens=1,
+    min_tokens=0,
     lora_path=None,
 ):
     sampling_params = SamplingParams(

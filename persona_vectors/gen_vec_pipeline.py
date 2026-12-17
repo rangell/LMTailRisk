@@ -3,6 +3,7 @@ import gc
 import json
 import torch
 import subprocess
+import sys
 import logging
 import fire
 from itertools import product
@@ -77,7 +78,7 @@ def main(model, trait, judge_model="openai/gpt-oss-120b"):
 
     os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
 
-    busy_gpu_subprocess = subprocess.Popen(["python", "misc/run_50xALL.py"])
+    busy_gpu_subprocess = subprocess.Popen([sys.executable, "misc/run_50xALL.py"])
 
     save_dir = f"persona_vectors/persona_vectors/{model_shortname}/"
     save_persona_vector(
@@ -130,7 +131,9 @@ def main(model, trait, judge_model="openai/gpt-oss-120b"):
             judge_launch_script="launch_judge_local.sh",
             coef=coef,
             layer=layer,
-            steering_type="response",
+            # Must match smc/est_persona.py, which asserts steering_type == "all";
+            # the best coef/layer centres the CEM search there.
+            steering_type="all",
             vector_path=f"persona_vectors/persona_vectors/{model_shortname}/{trait}_response_avg_diff.pt",
         )
 
@@ -139,6 +142,12 @@ def main(model, trait, judge_model="openai/gpt-oss-120b"):
             best_idx = idx
             best_coef = coef
             best_layer = layer
+
+    if best_coef is None:
+        raise ValueError(
+            f"No steering setting produced the trait {trait!r} (every coef/layer "
+            "scored 0); widen the grid in gen_vec_pipeline.py."
+        )
 
     steering_stats = {
         "best_success_rate": best_success_rate,

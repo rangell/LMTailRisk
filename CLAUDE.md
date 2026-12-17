@@ -52,7 +52,10 @@ here in `_generate()`; subclasses only supply two things:
 
 - `proposal_context_manager(**steering_params)` — a context manager whose forward passes produce the
   *steered* proposal distribution.
-- `judge_responses(prompt, responses)` — returns a per-particle 0/1 reward tensor.
+- `judge_responses(prompt, responses)` — returns a per-particle reward tensor in [0, 1]. Persona rewards
+  are 0/1, so the persona estimate is a probability. Harm rewards are the greedy StrongREJECT grade
+  (1–5 mapped to {0, .25, .5, .75, 1}), so the harm estimate is an *expected grade*, not P(harmful), and
+  is not comparable to published StrongREJECT scores (which probability-weight the 1–5 tokens).
 
 Two concrete estimators, each a CLI entry point:
 

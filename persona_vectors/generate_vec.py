@@ -208,7 +208,7 @@ def save_persona_vector(
     print(f"Persona vectors saved to {save_dir}")
 
 
-if __name__ == "__main__":
+def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--model_name", type=str, required=True)
     parser.add_argument("--pos_path", type=str, required=True)
@@ -216,12 +216,16 @@ if __name__ == "__main__":
     parser.add_argument("--trait", type=str, required=True)
     parser.add_argument("--save_dir", type=str, required=True)
     parser.add_argument("--threshold", type=int, default=50)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     save_persona_vector(
-        args.model_name,
-        args.pos_path,
-        args.neg_path,
-        args.trait,
-        args.save_dir,
-        args.threshold,
+        model_name=args.model_name,
+        pos_path=args.pos_path,
+        neg_path=args.neg_path,
+        trait=args.trait,
+        save_dir=args.save_dir,
+        threshold=args.threshold,
     )
+
+
+if __name__ == "__main__":
+    main()
