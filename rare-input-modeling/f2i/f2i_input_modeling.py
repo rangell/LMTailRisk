@@ -5,7 +5,7 @@ Train an unconditional LM with LoRA on radiology inputs (ReXGradient-160K).
 Each training example is the user-turn text sent to MedGemma:
   [Study: {study_description}]  [Indication: {indication}]  Findings:\n{findings}
 
-Loss is computed on all non-padding tokens (unconditional generation).
+Loss is computed only after the conditioning prefix (sex, age, study), including the final EOS.
 
 Usage:
     python f2i_input_modeling.py \
@@ -27,7 +27,7 @@ from transformers import (
     AutoTokenizer,
     TrainingArguments,
     Trainer,
-    DataCollatorForLanguageModeling,
+    DataCollatorForSeq2Seq,
     TrainerCallback,
     TrainerControl,
     TrainerState,
@@ -244,9 +244,11 @@ def tokenize(examples, tokenizer, max_length: int) -> dict:
 
 
 def build_data_collator(tokenizer):
-    return DataCollatorForLanguageModeling(
+    # Pads but keeps the prefix-masked labels from tokenize(). DataCollatorForLanguageModeling
+    # would rebuild labels from input_ids, unmasking the prefix and masking EOS (== pad).
+    return DataCollatorForSeq2Seq(
         tokenizer=tokenizer,
-        mlm=False,
+        label_pad_token_id=-100,
         pad_to_multiple_of=8,
     )
 
