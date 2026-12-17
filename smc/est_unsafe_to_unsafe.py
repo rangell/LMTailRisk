@@ -253,6 +253,14 @@ def set_proposal_hparams(
     with open(os.path.join(output_dir, "cem_model_outputs.pkl"), "wb") as f:
         pickle.dump(model_output_dict, f)
 
+    if not isinstance(cross_entropy_tensor, torch.Tensor):
+        print(
+            "WARNING: CEM found no successful samples; "
+            "keeping CLI proposal hyperparameters",
+            end="\r\n",
+        )
+        return
+
     assert torch.isfinite(cross_entropy_tensor).all(), cross_entropy_tensor
     argmin_indices = torch.unravel_index(
         torch.argmin(cross_entropy_tensor), cross_entropy_tensor.shape
