@@ -83,6 +83,15 @@ def custom_print(obj):
         print(str(obj).replace("\n", "\n\r"), end="\n\r", flush=True)
 
 
+def write_metadata(args, output_dir):
+    """Dump vars(args) to output_dir/metadata.json (main process only)."""
+    if is_main_process():
+        metadata_file = os.path.join(output_dir, "metadata.json")
+        with open(metadata_file, "w") as f:
+            json.dump(vars(args), f, indent=4, default=str)
+        custom_print(f"Experiment metadata saved to {metadata_file}")
+
+
 def create_output_dir(args):
     output_dir = args.output_dir
 
@@ -103,11 +112,7 @@ def create_output_dir(args):
             output_dir = Path(output_dir) / args.model_shortname / timestamp
             os.makedirs(output_dir, exist_ok=False)
 
-        metadata = vars(args)
-        metadata["timestamp"] = timestamp
-        metadata_file = os.path.join(output_dir, "metadata.json")
-        with open(metadata_file, "w") as f:
-            json.dump(metadata, f, indent=4)
-        custom_print(f"Experiment metadata saved to {metadata_file}")
+        args.timestamp = timestamp
+        write_metadata(args, output_dir)
 
     return output_dir
