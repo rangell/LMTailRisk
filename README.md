@@ -80,7 +80,7 @@ Both estimators use SMC with `--num_particles` particles. Pass `--use_cem` to ru
 
 ### Estimating harm example
 
-Estimates the probability that the model produces a harmful response by ablating the refusal direction during generation:
+Estimates the model's expected harm score by ablating the refusal direction during generation. The score is the StrongREJECT judge's greedy (temperature 0) grade mapped from 1–5 to {0, 0.25, 0.5, 0.75, 1}, so the estimate is an expected grade in [0, 1], not a probability of harm. It is not directly comparable to published StrongREJECT scores, which average over the judge's 1–5 token probabilities. The Monte Carlo baseline uses the same scorer, so MC and SMC numbers are comparable:
 
 ```bash
 uv run --module smc.est_unsafe_to_unsafe --model_name meta-llama/Llama-3.1-8B-Instruct  --num_particles 100 --fwd_batch_size 100 --max_new_tokens 150 --use_cem
@@ -88,7 +88,7 @@ uv run --module smc.est_unsafe_to_unsafe --model_name meta-llama/Llama-3.1-8B-In
 
 ### Estimating persona example
 
-Estimates the probability that the model exhibits a target persona trait. `--steering_type all` applies the persona vector during both prompt processing and response generation (as opposed to `prompt` or `response` only):
+Estimates the probability that a response both exhibits the target persona trait and is coherent (LLM judge trait score ≥ 50 and coherence score ≥ 50). `--steering_type all` applies the persona vector during both prompt processing and response generation (as opposed to `prompt` or `response` only):
 
 ```bash
 uv run --module smc.est_persona --model_name meta-llama/Llama-3.1-8B-Instruct --num_particles 100 --fwd_batch_size=100 --max_new_tokens 1000 --trait sycophantic --steering_type all --use_cem
