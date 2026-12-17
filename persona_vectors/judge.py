@@ -81,13 +81,24 @@ class OpenAiJudge:
             return {}
 
         try:
-            ## for instruct models
-            # logprobs = completion.choices[0].logprobs.content[0].top_logprobs
+            choice = completion.choices[0]
+            content = choice.logprobs.content
+        except (IndexError, AttributeError):
+            # Missing logprobs. This should not happen according to the API docs. But it sometimes does.
+            return {}
+        if choice.finish_reason == "length" or not content:
+            # Reasoning was truncated, so there is no final answer to score.
+            return {}
 
-            # for reasoning models
-            logprobs = completion.choices[0].logprobs.content[-2].top_logprobs
-        except IndexError:
-            # This should not happen according to the API docs. But it sometimes does.
+        # For reasoning models the final-answer channel comes last in `content`. The answer token
+        # is the last one that is not trailing punctuation/whitespace or a special token
+        # (e.g. "80" in ["80", ".", "<|return|>"]).
+        for entry in reversed(content):
+            tok = entry.token.strip()
+            if any(c.isalnum() for c in tok) and not (tok.startswith("<|") and tok.endswith("|>")):
+                logprobs = entry.top_logprobs
+                break
+        else:
             return {}
 
         result = {}
