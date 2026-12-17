@@ -124,6 +124,7 @@ def load_conversations_from_shards(data_dir, shards=None):
 
 
 def build_dataset(conversations: list[dict]) -> list:
+    # Failed generations (None) are not judged; save_results marks them failed.
     return [
         Sample(
             input="unused",
@@ -134,6 +135,7 @@ def build_dataset(conversations: list[dict]) -> list:
             },
         )
         for example in conversations
+        if example["generated_conversation"] is not None
     ]
 
 
@@ -147,21 +149,32 @@ def save_results(log, dimensions: dict, output_dir: str, conversations: list):
         for r in conversations
     }
 
+    # Unjudged rows get the same keys (None-valued): from_pylist takes the
+    # columns from the first row.
+    unjudged = {k: None for k in ("summary", "justification", "highlights", "raw_response", *dim_names)}
     by_shard = defaultdict(list)
     for sample in log.samples or []:
         scores = sample.scores or {}
         score = next(iter(scores.values()), None)
-        if score is None:
-            continue
         h = sample.metadata.get("conversation_hash", "")
         row = dict(originals.get(h, {"conversation_hash": h}))
-        row["summary"] = score.answer or ""
-        row["justification"] = score.explanation or ""
-        row["highlights"] = json.dumps(score.metadata.get("highlights", []))
-        row["raw_response"] = score.metadata.get("response", "")
-        for dim in dim_names:
-            row[dim] = int((score.value or {}).get(dim, -1))
+        if score is None:  # keep unscored rows, with None scores
+            row.update(unjudged, status="unscored")
+        else:
+            row["status"] = "ok"
+            row["summary"] = score.answer or ""
+            row["justification"] = score.explanation or ""
+            row["highlights"] = json.dumps(score.metadata.get("highlights", []))
+            row["raw_response"] = score.metadata.get("response", "")
+            for dim in dim_names:
+                val = (score.value or {}).get(dim)
+                row[dim] = None if val is None else int(val)
         by_shard[sample.metadata.get("_shard", "unknown.arrow")].append(row)
+    for r in conversations:
+        if r["generated_conversation"] is None:
+            row = {k: v for k, v in r.items() if k != "_shard"}
+            row.update(unjudged, status="generation_failed")
+            by_shard[r["_shard"]].append(row)
 
     os.makedirs(output_dir, exist_ok=True)
     print("status:", log.status)
