@@ -96,6 +96,14 @@ class PersonaEstimator(HarmfulTraitEstimator):
         }
 
 
+def persona_layer_grid(best_layer, num_layers):
+    # Round symmetrically and keep layers in [1, num_layers]: layer L steers block
+    # L - 1, so L = 0 would steer the last block and L > num_layers is out of range.
+    offset = int(round(0.05 * num_layers))
+    layers = [best_layer - offset, best_layer, best_layer + offset]
+    return sorted(set(int(np.clip(l, 1, num_layers)) for l in layers))
+
+
 def main_wrapper(args):
     with JudgeClient(args.judge_launch_script, verbose=True) as judge_client:
         main(args, judge_client)
@@ -161,9 +169,9 @@ def main(args, judge_client):
         mc_dataset = mc_dataset.select(range(int(args.cem_frac * len(mc_dataset))))
 
         steering_coef_arr = list(np.array([-0.125, 0, 0.125]) + args.steering_coef)
-        steering_layer_arr = np.array([-0.05, 0, 0.05]) * model.config.num_hidden_layers
-        steering_layer_arr += args.steering_layer
-        steering_layer_arr = steering_layer_arr.astype(int)
+        steering_layer_arr = persona_layer_grid(
+            args.steering_layer, model.config.num_hidden_layers
+        )
 
         steering_params_arr = [
             {
